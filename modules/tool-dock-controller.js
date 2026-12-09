@@ -32,10 +32,14 @@ export function createToolDockController({
           return valid;
         })
       : [];
-    return [
-      ...normalized,
-      ...toolDockDefaultOrder.filter((id) => !seen.has(id)),
-    ];
+    const result = [...normalized];
+    toolDockDefaultOrder.forEach((id, defaultIndex) => {
+      if (seen.has(id)) return;
+      const insertIndex = Math.min(result.length, defaultIndex);
+      result.splice(insertIndex, 0, id);
+      seen.add(id);
+    });
+    return result;
   }
   
   function loadToolDockOrder(userId = state.session?.user?.id || "guest") {

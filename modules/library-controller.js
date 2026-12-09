@@ -21,8 +21,10 @@ import {
 } from "./library-view.js";
 
 const DRAFT_STORAGE_PREFIX = "life-vlog-library-draft-v1:";
+const READER_PREF_KEY = "life-vlog-library-reader-pref-v1";
 const AUTOSAVE_DELAY_MS = 1200;
 const NOVEL_CATEGORY = "小说";
+const PAPER_ORDER = ["sage", "paper", "night"];
 
 function formatClockTime(date = new Date()) {
   const hh = String(date.getHours()).padStart(2, "0");
@@ -44,11 +46,15 @@ export function createLibraryController({
   let loadVersion = 0;
   let activeId = "";
   let activeChapterIndex = -1;
-  let mobileTocOpen = false;
   let mode = "read"; // "read" | "edit"
   let mobileView = "shelf"; // "shelf" | "detail"
   let editorLayout = "split"; // "split" | "write"
   let mobileTab = "write"; // "write" | "preview"
+  let sidebarCollapsed = false;
+  let mobileChromeOpen = false;
+  let tocSheetOpen = false;
+  let fontBarOpen = false;
+  let progressPercent = 0;
   let searchQuery = "";
   let draft = null;
   let isDirty = false;
@@ -57,8 +63,33 @@ export function createLibraryController({
   let isUploadingImage = false;
   let autosaveTimer = null;
   let autosaveLabel = "已开启自动存档";
-  let autosaveState = "idle"; // "idle" | "saving" | "saved" | "error"
-  let importTarget = "new"; // "new" | "editor"
+  let autosaveState = "idle";
+  let importTarget = "new";
+  let scrollSyncSource = "";
+  let scrollSyncTimer = null;
+
+  function loadReaderPrefs() {
+    const isDarkTheme = document?.body?.classList?.contains("theme-dark");
+    try {
+      const saved = JSON.parse(globalThis.localStorage?.getItem(READER_PREF_KEY) || "null");
+      return {
+        paper: PAPER_ORDER.includes(saved?.paper) ? saved.paper : (isDarkTheme ? "night" : "sage"),
+        fontSize: Number.isFinite(saved?.fontSize) ? Math.max(15, Math.min(26, saved.fontSize)) : 19,
+      };
+    } catch {
+      return { paper: isDarkTheme ? "night" : "sage", fontSize: 19 };
+    }
+  }
+
+  let readerPrefs = loadReaderPrefs();
+
+  function saveReaderPrefs() {
+    try {
+      globalThis.localStorage?.setItem(READER_PREF_KEY, JSON.stringify(readerPrefs));
+    } catch {
+      // Ignore storage errors.
+    }
+  }
 
   function getDraftStorageKey() {
     const userId = state.session?.user?.id || "guest";
@@ -70,7 +101,7 @@ export function createLibraryController({
     try {
       globalThis.localStorage?.setItem(getDraftStorageKey(), JSON.stringify(draft));
     } catch {
-      // Ignore storage quota issues.
+      // Ignore storage errors.
     }
   }
 
@@ -78,7 +109,7 @@ export function createLibraryController({
     try {
       globalThis.localStorage?.removeItem(getDraftStorageKey());
     } catch {
-      // Ignore storage failures.
+      // Ignore storage errors.
     }
   }
 
@@ -100,7 +131,7 @@ export function createLibraryController({
 
   function updateCountSubtitle() {
     if (!els.librarySubtitle) return;
-    els.librarySubtitle.textContent = `私密小说书架 · 共 ${documents.length} 部 · 自动随时存档`;
+    els.librarySubtitle.textContent = `仅自己可见 · ${documents.length} 部`;
   }
 
   function getActiveDocument() {
@@ -126,7 +157,32 @@ export function createLibraryController({
     const shell = els.libraryShell;
     if (!shell) return;
     shell.classList.toggle("is-edit-mode", mode === "edit");
+    shell.classList.toggle("is-sidebar-collapsed", sidebarCollapsed);
     shell.classList.toggle("is-mobile-detail", mobileView === "detail" || mode === "edit");
+  }
+
+  function bindReaderEvents() {
+    const scrollEl = els.libraryMain?.querySelector("#libraryReaderScroll");
+    const slider = els.libraryMain?.querySelector("#libraryProgressSlider");
+    const progressText = els.libraryMain?.querySelector("#libraryProgressText");
+
+    scrollEl?.addEventListener("scroll", () => {
+      const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
+      progressPercent = maxScroll > 0 ? Math.min(100, Math.max(0, Math.round((scrollEl.scrollTop / maxScroll) * 100))) : 0;
+      if (progressText) progressText.textContent = `${progressPercent}%`;
+      if (slider) slider.value = String(progressPercent);
+    });
+
+    slider?.addEventListener("input", () => {
+      if (!scrollEl) return;
+      const pct = Number(slider.value) || 0;
+      progressPercent = pct;
+      const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
+      if (maxScroll > 0) {
+        scrollEl.scrollTop = Math.round((pct / 100) * maxScroll);
+      }
+      if (progressText) progressText.textContent = `${pct}%`;
+    });
   }
 
   function renderMainPane() {
@@ -160,8 +216,14 @@ export function createLibraryController({
       readingHtml,
       chapters,
       activeChapterIndex,
-      mobileTocOpen,
+      paper: readerPrefs.paper,
+      fontSize: readerPrefs.fontSize,
+      mobileChromeOpen,
+      tocSheetOpen,
+      fontBarOpen,
+      progressPercent,
     });
+    bindReaderEvents();
   }
 
   function refreshEditorFragments({ rebuildImages = true } = {}) {
@@ -223,7 +285,7 @@ export function createLibraryController({
       return;
     }
 
-    setAutosaveBadge("有改动，即将自动存档…", "idle");
+    setAutosaveBadge("即将自动存档…", "idle");
     autosaveTimer = globalThis.setTimeout(() => {
       autosaveTimer = null;
       void saveDraftToCloud({ silent: true });
@@ -285,7 +347,7 @@ export function createLibraryController({
       clearPersistedDraftLocal();
       renderShelf();
       setAutosaveBadge(`已自动存档 ${formatClockTime()}`, "saved");
-      if (!silent) showToast?.("已存档到个人图书馆");
+      if (!silent) showToast?.("已存档");
       return true;
     } catch (error) {
       setAutosaveBadge(`存档失败：${error.message}`, "error");
@@ -331,9 +393,6 @@ export function createLibraryController({
     mirror.remove();
     return top;
   }
-
-  let scrollSyncSource = "";
-  let scrollSyncTimer = null;
 
   function lockScrollSync(source) {
     scrollSyncSource = source;
@@ -436,6 +495,8 @@ export function createLibraryController({
     mode = "edit";
     mobileView = "detail";
     mobileTab = "write";
+    mobileChromeOpen = false;
+    tocSheetOpen = false;
     autosaveLabel = "已开启自动存档";
     autosaveState = "saved";
     setStatus("");
@@ -452,9 +513,8 @@ export function createLibraryController({
     isUploadingImage = true;
     if (insertBtn) {
       insertBtn.disabled = true;
-      insertBtn.textContent = "上传图片中…";
+      insertBtn.textContent = "上传中…";
     }
-    setStatus("正在压缩并上传插图…");
 
     try {
       const compressed = await imageService.compressImage(file, {
@@ -474,10 +534,10 @@ export function createLibraryController({
       const inserted = insertTextAtCursor(draft.content, selectionStart, selectionEnd, token, { block: true });
       draft.content = inserted.content;
 
-      // Update textarea in place WITHOUT rebuilding DOM or jumping scroll!
       updateTextareaPreservingScroll(draft.content, inserted.cursor);
       refreshEditorFragments({ rebuildImages: true });
-      setStatus("插图已插入光标处，正在自动存档。");
+      const details = els.libraryMain?.querySelector(".library-images-panel");
+      if (details) details.open = true;
       scheduleAutoSave({ immediate: true });
     } catch (error) {
       setStatus(`插图上传失败：${error.message}`, true);
@@ -486,7 +546,7 @@ export function createLibraryController({
       const nextBtn = els.libraryMain?.querySelector("#libraryInsertImageBtn");
       if (nextBtn) {
         nextBtn.disabled = false;
-        nextBtn.textContent = "在光标处插入图片";
+        nextBtn.textContent = "插图";
       }
     }
   }
@@ -509,14 +569,12 @@ export function createLibraryController({
         updateTextareaPreservingScroll(draft.content);
         refreshEditorFragments({ rebuildImages: true });
         scheduleAutoSave({ immediate: true });
-        setStatus(`已导入「${file.name}」并自动存档。`);
       } else {
         openNewEditor({
           title: parsed.title,
           content: parsed.content,
           sourceFilename: parsed.sourceFilename,
         });
-        setStatus(`已导入「${file.name}」并自动存档。`);
       }
     } catch (error) {
       setStatus(`文档读取失败：${error.message}`, true);
@@ -531,6 +589,8 @@ export function createLibraryController({
     mode = "read";
     draft = null;
     isDirty = false;
+    mobileChromeOpen = false;
+    tocSheetOpen = false;
     setStatus("");
     renderShelf();
     renderMainPane();
@@ -551,7 +611,6 @@ export function createLibraryController({
       documents = documents.map((item) => (item.id === updated.id ? updated : item));
       renderShelf();
       renderMainPane();
-      setStatus(updated.is_pinned ? "已置顶到书架顶部。" : "已取消置顶。");
     } catch (error) {
       setStatus(`置顶更新失败：${error.message}`, true);
     }
@@ -583,9 +642,10 @@ export function createLibraryController({
       documents = documents.filter((item) => item.id !== activeDoc.id);
       activeId = filterLibraryDocuments(documents, { query: searchQuery, category: "全部" })[0]?.id || "";
       mobileView = "shelf";
+      mobileChromeOpen = false;
+      tocSheetOpen = false;
       renderShelf();
       renderMainPane();
-      setStatus("已删除。");
     } catch (error) {
       setStatus(`删除失败：${error.message}`, true);
     }
@@ -651,7 +711,8 @@ export function createLibraryController({
       return;
     }
 
-    mobileTocOpen = false;
+    tocSheetOpen = false;
+    mobileChromeOpen = false;
     mobileView = "detail";
     renderShelf();
     renderMainPane();
@@ -659,7 +720,19 @@ export function createLibraryController({
     heading?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  function stepChapter(delta) {
+    const activeDoc = getActiveDocument();
+    if (!activeDoc) return;
+    const chapters = extractLibraryChapters(activeDoc.content);
+    if (!chapters.length) return;
+    const current = activeChapterIndex >= 0 ? activeChapterIndex : 0;
+    const next = Math.max(0, Math.min(chapters.length - 1, current + delta));
+    jumpToChapter(next);
+  }
+
   function addNewChapter() {
+    tocSheetOpen = false;
+    mobileChromeOpen = false;
     if (mode !== "edit") {
       openEditForActive();
     }
@@ -682,24 +755,6 @@ export function createLibraryController({
     scheduleAutoSave();
   }
 
-  function applyFormatSnippet(kind) {
-    if (!draft) return;
-    const textarea = els.libraryMain?.querySelector("#libraryContentInput");
-    const start = textarea?.selectionStart ?? draft.content.length;
-    const end = textarea?.selectionEnd ?? start;
-    const snippets = {
-      quote: "> 引用一段喜欢的句子",
-      rule: "---",
-    };
-    const snippet = snippets[kind];
-    if (!snippet) return;
-    const inserted = insertTextAtCursor(draft.content, start, end, snippet, { block: true });
-    draft.content = inserted.content;
-    updateTextareaPreservingScroll(draft.content, inserted.cursor);
-    refreshEditorFragments({ rebuildImages: false });
-    scheduleAutoSave();
-  }
-
   function resetForUser(userId) {
     cancelAutosaveTimer();
     loadedUserId = userId || "";
@@ -710,6 +765,8 @@ export function createLibraryController({
     isDirty = false;
     mode = "read";
     mobileView = "shelf";
+    mobileChromeOpen = false;
+    tocSheetOpen = false;
     if (els.libraryShelfList) els.libraryShelfList.innerHTML = "";
     if (els.libraryMain) els.libraryMain.innerHTML = "";
   }
@@ -757,11 +814,18 @@ export function createLibraryController({
     }
     mode = "read";
     mobileView = "shelf";
+    mobileChromeOpen = false;
+    tocSheetOpen = false;
     els.libraryDialog.showModal();
     void loadDocuments();
   }
 
   function bindEvents() {
+    els.librarySidebarToggle?.addEventListener("click", () => {
+      sidebarCollapsed = !sidebarCollapsed;
+      syncShellClasses();
+    });
+
     els.librarySearch?.addEventListener("input", () => {
       searchQuery = els.librarySearch.value || "";
       renderShelf();
@@ -788,7 +852,9 @@ export function createLibraryController({
       if (!card) return;
       activeId = card.dataset.libraryDocId || "";
       activeChapterIndex = -1;
-      mobileTocOpen = false;
+      progressPercent = 0;
+      mobileChromeOpen = false;
+      tocSheetOpen = false;
       mode = "read";
       mobileView = "detail";
       setStatus("");
@@ -818,6 +884,12 @@ export function createLibraryController({
     });
 
     els.libraryMain?.addEventListener("click", (event) => {
+      if (event.target.id === "libraryTocBackdrop") {
+        tocSheetOpen = false;
+        renderMainPane();
+        return;
+      }
+
       const chapterBtn = event.target.closest("[data-library-jump-chapter]");
       if (chapterBtn) {
         jumpToChapter(chapterBtn.dataset.libraryJumpChapter);
@@ -829,8 +901,30 @@ export function createLibraryController({
         const action = actionBtn.dataset.libraryAction;
         if (action === "new") openNewEditor();
         else if (action === "add-chapter") addNewChapter();
-        else if (action === "toggle-mobile-toc") {
-          mobileTocOpen = !mobileTocOpen;
+        else if (action === "open-toc") {
+          tocSheetOpen = true;
+          mobileChromeOpen = false;
+          renderMainPane();
+        } else if (action === "close-toc") {
+          tocSheetOpen = false;
+          renderMainPane();
+        } else if (action === "prev-chapter") stepChapter(-1);
+        else if (action === "next-chapter") stepChapter(1);
+        else if (action === "cycle-paper") {
+          const nextIdx = (PAPER_ORDER.indexOf(readerPrefs.paper) + 1) % PAPER_ORDER.length;
+          readerPrefs.paper = PAPER_ORDER[nextIdx];
+          saveReaderPrefs();
+          renderMainPane();
+        } else if (action === "toggle-font-bar") {
+          fontBarOpen = !fontBarOpen;
+          renderMainPane();
+        } else if (action === "font-dec") {
+          readerPrefs.fontSize = Math.max(15, readerPrefs.fontSize - 1);
+          saveReaderPrefs();
+          renderMainPane();
+        } else if (action === "font-inc") {
+          readerPrefs.fontSize = Math.min(26, readerPrefs.fontSize + 1);
+          saveReaderPrefs();
           renderMainPane();
         } else if (action === "upload") {
           importTarget = "new";
@@ -847,14 +941,10 @@ export function createLibraryController({
         else if (action === "insert-image") els.libraryImageFileInput?.click();
         else if (action === "back-shelf") {
           mobileView = "shelf";
+          mobileChromeOpen = false;
+          tocSheetOpen = false;
           syncShellClasses();
         }
-        return;
-      }
-
-      const formatBtn = event.target.closest("[data-library-format]");
-      if (formatBtn) {
-        applyFormatSnippet(formatBtn.dataset.libraryFormat);
         return;
       }
 
@@ -910,6 +1000,17 @@ export function createLibraryController({
       const lightboxBtn = event.target.closest("[data-library-lightbox-src]");
       if (lightboxBtn) {
         openLightbox(lightboxBtn.dataset.libraryLightboxSrc, lightboxBtn.dataset.libraryLightboxCaption || "");
+        return;
+      }
+
+      // Tap reading body on mobile to toggle clean overlay top/bottom chrome
+      if (mode === "read" && event.target.closest("[data-library-tap-surface='reader']")) {
+        if (globalThis.innerWidth <= 920) {
+          mobileChromeOpen = !mobileChromeOpen;
+          if (!mobileChromeOpen) fontBarOpen = false;
+          const wrap = els.libraryMain?.querySelector("#libraryReaderWrap");
+          wrap?.classList.toggle("is-chrome-open", mobileChromeOpen);
+        }
       }
     });
 

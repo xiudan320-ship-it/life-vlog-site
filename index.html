@@ -229,22 +229,20 @@
         <dialog class="anniversary-dialog library-dialog" id="libraryDialog" aria-labelledby="libraryDialogTitle">
           <div class="library-shell" id="libraryShell">
             <header class="anniversary-dialog-head library-head">
-              <div class="library-head-title-wrap">
-                <div class="library-head-title-row">
-                  <button class="library-btn library-exit-btn" id="libraryClose" type="button" aria-label="返回首页">← 返回首页</button>
-                  <h2 id="libraryDialogTitle">个人图书馆</h2>
-                  <span class="library-private-badge">仅自己可见</span>
-                </div>
-                <p class="library-head-subtitle" id="librarySubtitle">私密小说创作与阅读 · 自动随时存档</p>
+              <div class="library-head-left">
+                <button class="library-ghost-btn" id="libraryClose" type="button" aria-label="返回首页">← 首页</button>
+                <button class="library-ghost-btn library-sidebar-toggle" id="librarySidebarToggle" type="button" aria-label="展开或收起书架">书架</button>
+                <h2 id="libraryDialogTitle">个人图书馆</h2>
+                <span class="library-private-badge" id="librarySubtitle">仅自己可见</span>
               </div>
               <div class="library-head-actions">
-                <button class="library-btn" id="libraryUploadButton" type="button">导入文档</button>
+                <button class="library-ghost-btn" id="libraryUploadButton" type="button">导入文档</button>
                 <button class="library-btn library-btn-primary" id="libraryNewButton" type="button">+ 新建小说</button>
               </div>
             </header>
             <div class="library-body">
               <aside class="library-sidebar" aria-label="小说书架与章节">
-                <input class="library-search-input" id="librarySearch" type="search" placeholder="搜索书名、章节或正文…" aria-label="搜索小说" />
+                <input class="library-search-input" id="librarySearch" type="search" placeholder="搜索书名或章节…" aria-label="搜索小说" />
                 <div class="library-loading" id="libraryLoading" hidden>正在整理书架…</div>
                 <div class="library-shelf-list" id="libraryShelfList"></div>
               </aside>

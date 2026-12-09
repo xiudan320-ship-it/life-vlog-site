@@ -75,10 +75,17 @@ export function startAppRuntime(runtime) {
   void pwaUpdateController.initialize();
   const initialRoute = parseRoute(window.location);
   setActivePage?.(initialRoute.page);
+  let userScrolledDuringBoot = false;
+  const markUserScroll = () => {
+    userScrolledDuringBoot = true;
+  };
+  window.addEventListener("wheel", markUserScroll, { passive: true, once: true });
+  window.addEventListener("touchstart", markUserScroll, { passive: true, once: true });
+
   function scrollToToolDockOnStartup() {
+    if (userScrolledDuringBoot) return;
     if (initialRoute.page !== "gallery") return;
     if (window.location.hash && window.location.hash !== "#gallery") return;
-    if ((window.scrollY || 0) > 40) return;
     const dock = elements?.toolDock || document.querySelector(".tool-dock");
     if (!dock) return;
     const topbarHeight = document.querySelector(".topbar")?.getBoundingClientRect().height || 64;
@@ -88,13 +95,24 @@ export function startAppRuntime(runtime) {
     window.scrollTo({ top, behavior: "instant" });
   }
 
+  if (initialRoute.page === "gallery" && !window.location.hash && "scrollRestoration" in history) {
+    history.scrollRestoration = "manual";
+  }
+
   void startupController.start({
     prepareBeforeSplash: initialRoute.page === "gallery",
     activateInitialRoute: () => switchPage(initialRoute.page, { historyMode: "replace", focusHeading: false }),
   }).then((ready) => {
     if (!ready) return;
     window.requestAnimationFrame(() => {
-      scrollToToolDockOnStartup();
+      window.requestAnimationFrame(() => {
+        scrollToToolDockOnStartup();
+      });
     });
+    window.setTimeout(() => {
+      if (!userScrolledDuringBoot && (window.scrollY || 0) < 20) {
+        scrollToToolDockOnStartup();
+      }
+    }, 180);
   });
 }
