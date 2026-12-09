@@ -2153,7 +2153,8 @@ async function testLibraryWorkflowAndAlignment(browser) {
     await page.fill("[data-library-image-caption='0']", "窗台黑猫与午后绿意");
     await page.click("[data-library-image-layout='0'][data-layout='compact']");
     await page.click("[data-library-action='save']");
-    await page.waitForSelector(".library-article .library-figure-compact figcaption", { timeout: 10000 });
+    await page.waitForSelector("#libraryShelfList .library-doc-card", { timeout: 10000 });
+    await page.waitForSelector(".library-article:not(.library-article-preview) .library-figure-compact figcaption", { timeout: 10000 });
     const rendered = await page.evaluate(() => ({
       title: document.querySelector(".library-article-title")?.textContent?.trim() || "",
       caption: document.querySelector(".library-article .library-figure-compact figcaption")?.textContent?.trim() || "",

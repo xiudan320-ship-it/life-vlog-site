@@ -32,6 +32,7 @@ export function createLibraryController({
   const els = elements;
   let documents = [];
   let loadedUserId = "";
+  let loadVersion = 0;
   let activeId = "";
   let mode = "read"; // "read" | "edit"
   let mobileView = "shelf"; // "shelf" | "detail"
@@ -340,6 +341,7 @@ export function createLibraryController({
     try {
       const { error } = await libraryRepository.saveDocument(record);
       if (error) throw error;
+      loadVersion += 1;
 
       // Clean up any R2 images removed during editing.
       if (existing && Array.isArray(existing.images)) {
@@ -378,6 +380,7 @@ export function createLibraryController({
     try {
       const { error } = await libraryRepository.saveDocument(updated);
       if (error) throw error;
+      loadVersion += 1;
       documents = documents.map((item) => (item.id === updated.id ? updated : item));
       renderShelf();
       renderMainPane();
@@ -403,6 +406,7 @@ export function createLibraryController({
     try {
       const { error } = await libraryRepository.removeDocument(activeDoc.id);
       if (error) throw error;
+      loadVersion += 1;
 
       const paths = (Array.isArray(activeDoc.images) ? activeDoc.images : [])
         .map((img) => img?.path)
@@ -493,6 +497,7 @@ export function createLibraryController({
       resetForUser(requestUserId);
     }
     loadedUserId = requestUserId;
+    const requestVersion = ++loadVersion;
     isLoading = true;
     if (els.libraryLoading) els.libraryLoading.hidden = false;
     setStatus("");
@@ -500,7 +505,7 @@ export function createLibraryController({
     try {
       const { data, error } = await libraryRepository.listDocuments();
       if (error) throw error;
-      if ((state.session?.user?.id || "") !== requestUserId) return;
+      if ((state.session?.user?.id || "") !== requestUserId || requestVersion !== loadVersion) return;
       documents = Array.isArray(data) ? data : [];
       const sorted = filterLibraryDocuments(documents, { query: searchQuery, category: activeCategory });
       if (!activeId || !documents.some((doc) => doc.id === activeId)) {
@@ -513,12 +518,18 @@ export function createLibraryController({
       }
 
       renderShelf();
-      renderMainPane();
+      if (mode !== "edit") {
+        renderMainPane();
+      }
     } catch (error) {
-      setStatus(`图书馆加载失败：${error.message}`, true);
+      if (requestVersion === loadVersion) {
+        setStatus(`图书馆加载失败：${error.message}`, true);
+      }
     } finally {
-      isLoading = false;
-      if (els.libraryLoading) els.libraryLoading.hidden = true;
+      if (requestVersion === loadVersion) {
+        isLoading = false;
+        if (els.libraryLoading) els.libraryLoading.hidden = true;
+      }
     }
   }
 
