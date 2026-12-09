@@ -302,9 +302,70 @@ export function createLibraryController({
     }
   }
 
+  function computeTextareaOffsetTop(textarea, charOffset) {
+    const style = globalThis.getComputedStyle?.(textarea);
+    if (!style || !textarea.clientWidth) return 0;
+    const mirror = document.createElement("div");
+    mirror.style.position = "absolute";
+    mirror.style.visibility = "hidden";
+    mirror.style.pointerEvents = "none";
+    mirror.style.top = "-99999px";
+    mirror.style.left = "-99999px";
+    mirror.style.boxSizing = "border-box";
+    mirror.style.width = `${textarea.clientWidth}px`;
+    mirror.style.font = style.font;
+    mirror.style.fontSize = style.fontSize;
+    mirror.style.fontFamily = style.fontFamily;
+    mirror.style.lineHeight = style.lineHeight;
+    mirror.style.letterSpacing = style.letterSpacing;
+    mirror.style.padding = style.padding;
+    mirror.style.whiteSpace = "pre-wrap";
+    mirror.style.wordBreak = style.wordBreak || "break-word";
+    mirror.style.overflowWrap = "break-word";
+    mirror.textContent = textarea.value.slice(0, charOffset);
+    const marker = document.createElement("span");
+    marker.textContent = "\u200b";
+    mirror.appendChild(marker);
+    document.body.appendChild(mirror);
+    const top = marker.offsetTop;
+    mirror.remove();
+    return top;
+  }
+
+  let scrollSyncSource = "";
+  let scrollSyncTimer = null;
+
+  function lockScrollSync(source) {
+    scrollSyncSource = source;
+    if (scrollSyncTimer !== null) globalThis.clearTimeout(scrollSyncTimer);
+    scrollSyncTimer = globalThis.setTimeout(() => {
+      scrollSyncSource = "";
+      scrollSyncTimer = null;
+    }, 80);
+  }
+
   function bindEditorInputs() {
     const titleInput = els.libraryMain?.querySelector("#libraryTitleInput");
     const contentInput = els.libraryMain?.querySelector("#libraryContentInput");
+    const previewPane = els.libraryMain?.querySelector(".library-editor-preview-pane");
+
+    contentInput?.addEventListener("scroll", () => {
+      if (!previewPane || (scrollSyncSource && scrollSyncSource !== "editor")) return;
+      const maxEdit = contentInput.scrollHeight - contentInput.clientHeight;
+      const maxPreview = previewPane.scrollHeight - previewPane.clientHeight;
+      if (maxEdit <= 0 || maxPreview <= 0) return;
+      lockScrollSync("editor");
+      previewPane.scrollTop = Math.round((contentInput.scrollTop / maxEdit) * maxPreview);
+    });
+
+    previewPane?.addEventListener("scroll", () => {
+      if (!contentInput || (scrollSyncSource && scrollSyncSource !== "preview")) return;
+      const maxPreview = previewPane.scrollHeight - previewPane.clientHeight;
+      const maxEdit = contentInput.scrollHeight - contentInput.clientHeight;
+      if (maxPreview <= 0 || maxEdit <= 0) return;
+      lockScrollSync("preview");
+      contentInput.scrollTop = Math.round((previewPane.scrollTop / maxPreview) * maxEdit);
+    });
 
     titleInput?.addEventListener("input", () => {
       if (!draft) return;
@@ -571,12 +632,21 @@ export function createLibraryController({
       const chapters = extractLibraryChapters(draft.content);
       const target = chapters[index];
       const textarea = els.libraryMain?.querySelector("#libraryContentInput");
+      const previewPane = els.libraryMain?.querySelector(".library-editor-preview-pane");
       if (target && textarea) {
+        lockScrollSync("chapter");
+        const targetTop = computeTextareaOffsetTop(textarea, target.offset);
         textarea.focus({ preventScroll: true });
         textarea.setSelectionRange(target.offset, target.offset);
+        textarea.scrollTop = Math.max(0, targetTop - 20);
       }
       const previewHeading = els.libraryMain?.querySelector(`#libraryPreviewBody #library-chapter-${index}`);
-      previewHeading?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (previewHeading && previewPane) {
+        lockScrollSync("chapter");
+        const paneRect = previewPane.getBoundingClientRect();
+        const headRect = previewHeading.getBoundingClientRect();
+        previewPane.scrollTop = Math.max(0, previewPane.scrollTop + (headRect.top - paneRect.top) - 16);
+      }
       refreshEditorFragments({ rebuildImages: false });
       return;
     }

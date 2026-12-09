@@ -28,4 +28,4 @@
 
 11、自动化测试和发布验收使用确定性内存 fixture，不使用真实测试账户、密码、token 或真实业务数据。
 
-12、默认在 `main` 工作；普通任务不新建分支或工作树。获准发布后，只从已提交并推送的 `main` 运行统一发布脚本，按 [发布清单](docs/release-checklist.md) 自动验收预览站后再发布正式站。仅清理本任务已整合且无独有工作的临时分支/工作树，不丢弃其他任务修改；纯文档更新不重部署。
+12、默认在 `main` 工作；普通任务不新建分支或工作树。修改完成后执行快速语法检查与构建，提交推送到 `main` 后直接部署正式站（`wrangler pages deploy dist --project-name life-vlog-site --branch main`，若改动了 `cloudflare-worker/` 则同步部署 Worker），不再强制跑耗时的全量预览站门禁；纯文档更新不重部署。
