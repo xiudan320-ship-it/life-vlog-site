@@ -7,7 +7,6 @@
 
 ### Added
 
-- 个人图书馆支持小说/长文在左侧侧边栏自动展示每一章目录（识别 `第一章 …` 纯文本章节与 `# / ##` 标题）、点击一键跳转定位与 `+ 新建章节`，并在桌面编辑态提供实时章节目录栏、手机阅读态提供目录展开入口；首页生活小工具栏默认将「图书馆」调整至第 3 位。
 - 日记卡片支持同篇多图横向预览轨道、触摸滑动保护和“查看全部 N 张”入口；媒体失败仍可单项重试并保留原索引。
 - 日记发布表单改为媒体优先、文字居中、发布选项折叠的紧凑结构，增加草稿清空确认、队列状态与上传中心入口。
 
@@ -30,6 +29,7 @@
 ### Added
 
 - 新增「个人图书馆」工具入口与宽屏阅读/编辑弹窗（仅自己可见），支持直接粘贴文本、上传 `.md`/`.txt`/`.html` 文档、桌面分栏实时预览与手机编辑/预览切换、在光标处或通过剪贴板插入图片上传至 R2、调整图注及标准宽图/适中居中排版、导出 `.md` 与点击放大查看，并新增 D1 `library_documents` 私有表与 R2 引用审计支持。
+- 个人图书馆新增小说/长文左侧侧边栏章节目录（自动识别 `第一章 …` 纯文本与 `# / ##` 标题）、点击跳转与 `+ 新建章节`（桌面编辑态实时目录栏 + 手机目录展开）；首页小工具栏默认将「图书馆」排在第 3 位。
 
 ### Removed
 
@@ -41,6 +41,7 @@
 - 远端 D1：`life-vlog-db` 执行显式 DDL 创建 `library_documents` 表与 `library_documents_user_updated_idx` 索引成功。
 - 预览与正式站：Preview `https://codex-preview.life-vlog-site.pages.dev` 与 Production `https://5dde538b.life-vlog-site.pages.dev`（`https://life-vlog-site.pages.dev`）均通过 Axe 与确定性 fixture release smoke。
 - Worker：`life-vlog-r2-upload` 版本 `7cccf36a-f165-4e7a-b80f-936d29124003`，在线 CORS 门禁通过。
+- 后续增量发布：`main` `a382a4bac7ce394ba92c1c7ca1fb866ab172326f`（章节目录与第 3 位排序）；Preview `https://261077ad.life-vlog-site.pages.dev` 与 Production `https://1097e4b4.life-vlog-site.pages.dev`（entry `index-Be-Wz205.js`，`fbb6b632...`，`sw.js` `8c661144...`）均通过 Axe 与确定性 fixture release smoke。
 - 构建指纹：entry `index-Cl6fDGHM.js`（`a647699ebdfeb78bc1effd69127f2de918d28271af152748b3e3c032c26aa0c8`）、`sw.js`（`58789ae784b7ddb9c725f571ef339bd4b26d2ef73cf5adcb2f6e5bd624045ef1`）、Workbox 预缓存 42 项。
 
 
