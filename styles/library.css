@@ -1,19 +1,20 @@
-/* Personal Library (replaces Weekly Review) — aligns with shared .anniversary-dialog shell tokens */
+/* Personal Library — full-page novel studio */
 .library-dialog {
-  width: min(1160px, calc(100vw - 24px));
-  max-width: 1160px;
-  height: min(86vh, 840px);
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 0;
   background: var(--surface);
   color: var(--ink);
 }
 
 .library-dialog::backdrop {
-  background: rgba(13, 16, 15, 0.56);
-  backdrop-filter: blur(4px);
+  background: var(--bg);
 }
 
 .library-shell {
@@ -80,7 +81,7 @@
 
 .library-body {
   display: grid;
-  grid-template-columns: 292px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
 }
@@ -95,9 +96,9 @@
 
 .library-sidebar {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 12px;
-  padding: 16px;
+  padding: 16px 18px;
   border-right: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 92%, var(--bg));
   min-height: 0;
@@ -442,9 +443,9 @@
 
 /* Serene novel-like reading column */
 .library-article {
-  max-width: 720px;
+  max-width: 780px;
   margin: 0 auto;
-  padding: 32px 32px 56px;
+  padding: 36px 40px 72px;
 }
 
 .library-article-title {
@@ -611,20 +612,16 @@
 
 .library-editor-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
-}
-
-.library-editor-shell.has-chapter-rail .library-editor-workspace {
-  grid-template-columns: 212px minmax(0, 1fr);
 }
 
 .library-editor-chapters-rail {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 10px;
-  padding: 14px 12px;
+  padding: 16px 14px;
   border-right: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 92%, var(--bg));
   min-height: 0;
@@ -664,9 +661,29 @@
   overflow-y: auto;
 }
 
+.library-autosave-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.library-autosave-badge.is-saved {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent-strong);
+}
+
+.library-autosave-badge.is-error {
+  color: var(--coral);
+}
+
 .library-editor-meta-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 132px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -939,7 +956,7 @@
     display: inline-flex;
   }
 
-  .library-editor-shell.has-chapter-rail .library-editor-workspace {
+  .library-editor-workspace {
     grid-template-columns: minmax(0, 1fr);
   }
 

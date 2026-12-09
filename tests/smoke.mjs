@@ -997,10 +997,10 @@ assert.match(
 assert.match(libraryViewModule, /export function buildLibraryReaderMarkup/);
 assert.match(
   libraryView.buildLibraryReaderMarkup({
-    doc: { id: "doc1", title: "测试小说", category: "小说", content: "第一段", updated_at: "2026-08-23T00:00:00Z" },
+    doc: { id: "doc1", title: "测试小说", content: "第一段", updated_at: "2026-08-23T00:00:00Z" },
     readingHtml: "<p>第一段</p>",
   }),
-  /小说[\s\S]*测试小说[\s\S]*第一段/
+  /继续写作[\s\S]*测试小说[\s\S]*第一段/
 );
 assert.match(gamificationViewModule, /export function buildLevelWorkspaceMarkup/);
 assert.equal(

@@ -2141,9 +2141,18 @@ async function testLibraryWorkflowAndAlignment(browser) {
     await page.click("#libraryNewButton");
     await page.waitForSelector("#libraryTitleInput", { timeout: 10000 });
     await page.fill("#libraryTitleInput", "秋日京都随笔");
-    await page.selectOption("#libraryCategorySelect", "小说");
-    await page.fill("#libraryContentInput", "第一章 雨夜初遇\n\n清晨从哲学之道往南走。\n\n## 第二章 鸭川归途\n\n午后沿着鸭川折返。");
+    const hasCategorySelect = await page.evaluate(() => Boolean(document.querySelector("#libraryCategorySelect") || document.querySelector("#libraryCategories")));
+    assert.equal(hasCategorySelect, false, "library should not expose category selection clutter");
+    const longNovel = `第一章 雨夜初遇\n\n${"清晨从哲学之道往南走，阳光透过枫叶落在石板路上。\n\n".repeat(18)}## 第二章 鸭川归途\n\n午后沿着鸭川折返。`;
+    await page.fill("#libraryContentInput", longNovel);
     await page.waitForFunction(() => document.querySelectorAll("#libraryEditorChaptersList .library-chapter-item").length === 2, null, { timeout: 10000 });
+    // Scroll textarea down before inserting an image and verify insertion does NOT jump scroll back to 0!
+    const scrollBefore = await page.evaluate(() => {
+      const ta = document.querySelector("#libraryContentInput");
+      ta.scrollTop = 180;
+      ta.setSelectionRange(24, 24);
+      return ta.scrollTop;
+    });
     const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
     await page.setInputFiles("#libraryImageFileInput", {
       name: "scene.png",
@@ -2151,21 +2160,30 @@ async function testLibraryWorkflowAndAlignment(browser) {
       buffer: tinyPng,
     });
     await page.waitForSelector("[data-library-image-caption='0']", { timeout: 10000 });
+    // Wait for automatic cloud save without clicking Save!
+    await page.waitForFunction(() => /已自动存档/.test(document.querySelector("#libraryAutosaveBadge")?.textContent || ""), null, { timeout: 10000 });
+    const scrollAfterInsert = await page.evaluate(() => document.querySelector("#libraryContentInput")?.scrollTop ?? -1);
+    assert.ok(Math.abs(scrollAfterInsert - scrollBefore) <= 4, `image insertion jumped textarea scroll: before=${scrollBefore}, after=${scrollAfterInsert}`);
     await page.fill("[data-library-image-caption='0']", "窗台黑猫与午后绿意");
     await page.click("[data-library-image-layout='0'][data-layout='compact']");
-    await page.click("[data-library-action='save']");
+    await page.click("[data-library-action='finish-edit']");
     await page.waitForSelector("#libraryShelfList .library-doc-card", { timeout: 10000 });
     await page.waitForSelector(".library-article:not(.library-article-preview) .library-figure-compact figcaption", { timeout: 10000 });
     await page.click("#libraryShelfList [data-library-jump-chapter='1']");
-    const rendered = await page.evaluate(() => ({
-      title: document.querySelector(".library-article-title")?.textContent?.trim() || "",
-      caption: document.querySelector(".library-article .library-figure-compact figcaption")?.textContent?.trim() || "",
-      hasImg: Boolean(document.querySelector(".library-article .library-figure-compact img")?.getAttribute("src")),
-      shelfCount: document.querySelectorAll("#libraryShelfList .library-doc-card").length,
-      chapterCount: document.querySelectorAll("#libraryShelfList .library-chapter-item").length,
-      activeChapter: document.querySelector("#libraryShelfList .library-chapter-item.is-active .library-chapter-title")?.textContent?.trim() || "",
-      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-    }));
+    const rendered = await page.evaluate(() => {
+      const dialogRect = document.querySelector("#libraryDialog")?.getBoundingClientRect();
+      return {
+        fullPage: Boolean(dialogRect && dialogRect.width >= window.innerWidth - 2 && dialogRect.height >= window.innerHeight - 2),
+        title: document.querySelector(".library-article-title")?.textContent?.trim() || "",
+        caption: document.querySelector(".library-article .library-figure-compact figcaption")?.textContent?.trim() || "",
+        hasImg: Boolean(document.querySelector(".library-article .library-figure-compact img")?.getAttribute("src")),
+        shelfCount: document.querySelectorAll("#libraryShelfList .library-doc-card").length,
+        chapterCount: document.querySelectorAll("#libraryShelfList .library-chapter-item").length,
+        activeChapter: document.querySelector("#libraryShelfList .library-chapter-item.is-active .library-chapter-title")?.textContent?.trim() || "",
+        overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      };
+    });
+    assert.equal(rendered.fullPage, true, `library should use full viewport: ${JSON.stringify(rendered)}`);
     assert.equal(rendered.title, "秋日京都随笔");
     assert.equal(rendered.caption, "窗台黑猫与午后绿意");
     assert.equal(rendered.hasImg, true);

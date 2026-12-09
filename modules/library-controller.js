@@ -1,5 +1,4 @@
 import {
-  DEFAULT_LIBRARY_CATEGORY,
   buildMarkdownExport,
   buildNextChapterSnippet,
   extractInlineImages,
@@ -14,7 +13,6 @@ import {
   updateInlineImageAt,
 } from "./library-domain.js";
 import {
-  buildLibraryCategoryChipsMarkup,
   buildLibraryChapterItemsMarkup,
   buildLibraryEditorMarkup,
   buildLibraryInlineImagesMarkup,
@@ -23,6 +21,14 @@ import {
 } from "./library-view.js";
 
 const DRAFT_STORAGE_PREFIX = "life-vlog-library-draft-v1:";
+const AUTOSAVE_DELAY_MS = 1200;
+const NOVEL_CATEGORY = "小说";
+
+function formatClockTime(date = new Date()) {
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
 
 export function createLibraryController({
   elements,
@@ -43,12 +49,15 @@ export function createLibraryController({
   let mobileView = "shelf"; // "shelf" | "detail"
   let editorLayout = "split"; // "split" | "write"
   let mobileTab = "write"; // "write" | "preview"
-  let activeCategory = "全部";
   let searchQuery = "";
   let draft = null;
-  let isLoading = false;
+  let isDirty = false;
   let isSaving = false;
+  let saveQueued = false;
   let isUploadingImage = false;
+  let autosaveTimer = null;
+  let autosaveLabel = "已开启自动存档";
+  let autosaveState = "idle"; // "idle" | "saving" | "saved" | "error"
   let importTarget = "new"; // "new" | "editor"
 
   function getDraftStorageKey() {
@@ -56,7 +65,7 @@ export function createLibraryController({
     return `${DRAFT_STORAGE_PREFIX}${userId}`;
   }
 
-  function persistDraft() {
+  function persistDraftLocal() {
     if (!draft) return;
     try {
       globalThis.localStorage?.setItem(getDraftStorageKey(), JSON.stringify(draft));
@@ -65,20 +74,11 @@ export function createLibraryController({
     }
   }
 
-  function clearPersistedDraft() {
+  function clearPersistedDraftLocal() {
     try {
       globalThis.localStorage?.removeItem(getDraftStorageKey());
     } catch {
       // Ignore storage failures.
-    }
-  }
-
-  function readPersistedDraft() {
-    try {
-      const raw = globalThis.localStorage?.getItem(getDraftStorageKey());
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
     }
   }
 
@@ -88,9 +88,19 @@ export function createLibraryController({
     els.libraryStatus.classList.toggle("is-error", Boolean(isError));
   }
 
+  function setAutosaveBadge(label, nextState = "idle") {
+    autosaveLabel = label;
+    autosaveState = nextState;
+    const badge = els.libraryMain?.querySelector("#libraryAutosaveBadge");
+    if (!badge) return;
+    badge.textContent = label;
+    badge.classList.toggle("is-saved", nextState === "saved");
+    badge.classList.toggle("is-error", nextState === "error");
+  }
+
   function updateCountSubtitle() {
     if (!els.librarySubtitle) return;
-    els.librarySubtitle.textContent = `粘贴文字、上传文档与段落插图 · 共 ${documents.length} 篇藏书`;
+    els.librarySubtitle.textContent = `私密小说书架 · 共 ${documents.length} 部 · 自动随时存档`;
   }
 
   function getActiveDocument() {
@@ -98,12 +108,9 @@ export function createLibraryController({
   }
 
   function renderShelf() {
-    if (els.libraryCategories) {
-      els.libraryCategories.innerHTML = buildLibraryCategoryChipsMarkup(activeCategory);
-    }
     const filtered = filterLibraryDocuments(documents, {
       query: searchQuery,
-      category: activeCategory,
+      category: "全部",
     });
     if (els.libraryShelfList) {
       els.libraryShelfList.innerHTML = buildLibraryShelfMarkup({
@@ -138,8 +145,8 @@ export function createLibraryController({
         activeChapterIndex,
         editorLayout,
         mobileTab,
-        isSaving,
-        isUploadingImage,
+        autosaveLabel,
+        autosaveState,
       });
       bindEditorInputs();
       return;
@@ -157,55 +164,161 @@ export function createLibraryController({
     });
   }
 
-  function refreshLivePreview() {
+  function refreshEditorFragments({ rebuildImages = true } = {}) {
     if (mode !== "edit" || !draft) return;
     const previewTitle = els.libraryMain?.querySelector("#libraryPreviewTitle");
     const previewBody = els.libraryMain?.querySelector("#libraryPreviewBody");
     const imagesList = els.libraryMain?.querySelector("#libraryImagesList");
     const imageCount = els.libraryMain?.querySelector("#libraryImageCount");
-    const chaptersRail = els.libraryMain?.querySelector("#libraryEditorChaptersRail");
     const chaptersList = els.libraryMain?.querySelector("#libraryEditorChaptersList");
     const chapterCount = els.libraryMain?.querySelector("#libraryEditorChapterCount");
-    const editorShell = els.libraryMain?.querySelector(".library-editor-shell");
     const inlineImages = extractInlineImages(draft.content);
     const chapters = extractLibraryChapters(draft.content);
-    const showChapterRail = (draft.category || DEFAULT_LIBRARY_CATEGORY) === "小说" || chapters.length > 0;
 
-    if (previewTitle) previewTitle.textContent = draft.title || "未命名文章";
+    if (previewTitle) previewTitle.textContent = draft.title || "未命名小说";
     if (previewBody) previewBody.innerHTML = renderLibraryArticleHtml(draft.content);
     if (imageCount) imageCount.textContent = String(inlineImages.length);
-    if (imagesList) imagesList.innerHTML = buildLibraryInlineImagesMarkup(inlineImages);
+    if (rebuildImages && imagesList) imagesList.innerHTML = buildLibraryInlineImagesMarkup(inlineImages);
     if (chapterCount) chapterCount.textContent = String(chapters.length);
     if (chaptersList) chaptersList.innerHTML = buildLibraryChapterItemsMarkup(chapters, activeChapterIndex);
-    if (chaptersRail) chaptersRail.hidden = !showChapterRail;
-    if (editorShell) editorShell.classList.toggle("has-chapter-rail", showChapterRail);
+  }
+
+  function updateTextareaPreservingScroll(nextContent, nextCursor = null) {
+    const textarea = els.libraryMain?.querySelector("#libraryContentInput");
+    if (!textarea) return;
+    const prevScrollTop = textarea.scrollTop;
+    const prevScrollLeft = textarea.scrollLeft;
+    textarea.value = nextContent;
+    if (typeof nextCursor === "number") {
+      textarea.setSelectionRange(nextCursor, nextCursor);
+    }
+    textarea.scrollTop = prevScrollTop;
+    textarea.scrollLeft = prevScrollLeft;
+    globalThis.requestAnimationFrame?.(() => {
+      textarea.scrollTop = prevScrollTop;
+      textarea.scrollLeft = prevScrollLeft;
+    });
+  }
+
+  function cancelAutosaveTimer() {
+    if (autosaveTimer !== null) {
+      globalThis.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+  }
+
+  function scheduleAutoSave({ immediate = false } = {}) {
+    if (!draft) return;
+    isDirty = true;
+    persistDraftLocal();
+    cancelAutosaveTimer();
+
+    if (!String(draft.title || "").trim() && !String(draft.content || "").trim()) {
+      setAutosaveBadge("输入文字后将自动存档", "idle");
+      return;
+    }
+
+    if (immediate) {
+      void saveDraftToCloud({ silent: true });
+      return;
+    }
+
+    setAutosaveBadge("有改动，即将自动存档…", "idle");
+    autosaveTimer = globalThis.setTimeout(() => {
+      autosaveTimer = null;
+      void saveDraftToCloud({ silent: true });
+    }, AUTOSAVE_DELAY_MS);
+  }
+
+  async function saveDraftToCloud({ silent = false } = {}) {
+    if (!draft || !state.session?.user?.id) return false;
+    const rawTitle = String(draft.title || "").trim();
+    const rawContent = String(draft.content || "").trim();
+    if (!rawTitle && !rawContent) return false;
+
+    if (isSaving) {
+      saveQueued = true;
+      return false;
+    }
+
+    cancelAutosaveTimer();
+    isSaving = true;
+    saveQueued = false;
+    const saveBtn = els.libraryMain?.querySelector("#librarySaveNowButton");
+    if (saveBtn) saveBtn.disabled = true;
+    setAutosaveBadge("正在自动存档…", "saving");
+
+    const now = new Date().toISOString();
+    const recordId = draft.id || crypto.randomUUID();
+    draft.id = recordId;
+    const existing = documents.find((item) => item.id === recordId) || null;
+    const normalizedImages = normalizeStoredImages(draft.images, draft.content);
+    const record = {
+      id: recordId,
+      user_id: state.session.user.id,
+      title: rawTitle || "未命名小说",
+      category: NOVEL_CATEGORY,
+      content: draft.content,
+      images: normalizedImages,
+      source_filename: draft.source_filename || "",
+      is_pinned: Boolean(draft.is_pinned),
+      created_at: existing?.created_at || now,
+      updated_at: now,
+    };
+
+    try {
+      const { error } = await libraryRepository.saveDocument(record);
+      if (error) throw error;
+      loadVersion += 1;
+
+      if (existing && Array.isArray(existing.images)) {
+        const nextPaths = new Set(normalizedImages.map((img) => img.path).filter(Boolean));
+        const removedPaths = existing.images
+          .map((img) => img?.path)
+          .filter((path) => path && !nextPaths.has(path));
+        await Promise.allSettled(removedPaths.map((path) => imageService.deleteR2Object(path)));
+      }
+
+      documents = [record, ...documents.filter((item) => item.id !== recordId)];
+      activeId = recordId;
+      isDirty = false;
+      clearPersistedDraftLocal();
+      renderShelf();
+      setAutosaveBadge(`已自动存档 ${formatClockTime()}`, "saved");
+      if (!silent) showToast?.("已存档到个人图书馆");
+      return true;
+    } catch (error) {
+      setAutosaveBadge(`存档失败：${error.message}`, "error");
+      setStatus(`存档失败：${error.message}`, true);
+      return false;
+    } finally {
+      isSaving = false;
+      const nextSaveBtn = els.libraryMain?.querySelector("#librarySaveNowButton");
+      if (nextSaveBtn) nextSaveBtn.disabled = false;
+      if (saveQueued) {
+        saveQueued = false;
+        void saveDraftToCloud({ silent: true });
+      }
+    }
   }
 
   function bindEditorInputs() {
     const titleInput = els.libraryMain?.querySelector("#libraryTitleInput");
-    const categorySelect = els.libraryMain?.querySelector("#libraryCategorySelect");
     const contentInput = els.libraryMain?.querySelector("#libraryContentInput");
 
     titleInput?.addEventListener("input", () => {
       if (!draft) return;
       draft.title = titleInput.value;
-      persistDraft();
       const previewTitle = els.libraryMain?.querySelector("#libraryPreviewTitle");
-      if (previewTitle) previewTitle.textContent = draft.title || "未命名文章";
-    });
-
-    categorySelect?.addEventListener("change", () => {
-      if (!draft) return;
-      draft.category = categorySelect.value || DEFAULT_LIBRARY_CATEGORY;
-      persistDraft();
-      refreshLivePreview();
+      if (previewTitle) previewTitle.textContent = draft.title || "未命名小说";
+      scheduleAutoSave();
     });
 
     contentInput?.addEventListener("input", () => {
       if (!draft) return;
       draft.content = contentInput.value;
-      persistDraft();
-      refreshLivePreview();
+      refreshEditorFragments({ rebuildImages: true });
+      scheduleAutoSave();
     });
 
     contentInput?.addEventListener("paste", (event) => {
@@ -219,26 +332,31 @@ export function createLibraryController({
     });
   }
 
-  function openNewEditor({ title = "", content = "", category = DEFAULT_LIBRARY_CATEGORY, sourceFilename = "" } = {}) {
+  function openNewEditor({ title = "", content = "", sourceFilename = "" } = {}) {
+    cancelAutosaveTimer();
     draft = {
       id: "",
       title,
-      category,
+      category: NOVEL_CATEGORY,
       content,
       images: [],
       source_filename: sourceFilename,
       is_pinned: false,
     };
+    isDirty = Boolean(title || content);
     mode = "edit";
     mobileView = "detail";
     mobileTab = "write";
+    autosaveLabel = isDirty ? "即将自动存档…" : "已开启自动存档";
+    autosaveState = "idle";
     setStatus("");
-    persistDraft();
     renderMainPane();
-    els.libraryMain?.querySelector("#libraryContentInput")?.focus();
+    if (isDirty) scheduleAutoSave({ immediate: true });
+    els.libraryMain?.querySelector("#libraryTitleInput")?.focus({ preventScroll: true });
   }
 
   function openEditForActive() {
+    cancelAutosaveTimer();
     const activeDoc = getActiveDocument();
     if (!activeDoc) {
       openNewEditor();
@@ -247,17 +365,19 @@ export function createLibraryController({
     draft = {
       id: activeDoc.id,
       title: activeDoc.title || "",
-      category: activeDoc.category || DEFAULT_LIBRARY_CATEGORY,
+      category: NOVEL_CATEGORY,
       content: activeDoc.content || "",
       images: Array.isArray(activeDoc.images) ? activeDoc.images.map((item) => ({ ...item })) : [],
       source_filename: activeDoc.source_filename || "",
       is_pinned: Boolean(activeDoc.is_pinned),
     };
+    isDirty = false;
     mode = "edit";
     mobileView = "detail";
     mobileTab = "write";
+    autosaveLabel = "已开启自动存档";
+    autosaveState = "saved";
     setStatus("");
-    persistDraft();
     renderMainPane();
   }
 
@@ -266,10 +386,14 @@ export function createLibraryController({
     const textarea = els.libraryMain?.querySelector("#libraryContentInput");
     const selectionStart = textarea?.selectionStart ?? draft.content.length;
     const selectionEnd = textarea?.selectionEnd ?? selectionStart;
+    const insertBtn = els.libraryMain?.querySelector("#libraryInsertImageBtn");
 
     isUploadingImage = true;
+    if (insertBtn) {
+      insertBtn.disabled = true;
+      insertBtn.textContent = "上传图片中…";
+    }
     setStatus("正在压缩并上传插图…");
-    renderMainPane();
 
     try {
       const compressed = await imageService.compressImage(file, {
@@ -288,20 +412,21 @@ export function createLibraryController({
       const token = formatImageToken({ url: imageUrl, caption: "", layout: "wide" });
       const inserted = insertTextAtCursor(draft.content, selectionStart, selectionEnd, token, { block: true });
       draft.content = inserted.content;
-      persistDraft();
-      setStatus("插图已插入段落之间，可在下方补充图注或调整宽度。");
-      isUploadingImage = false;
-      renderMainPane();
 
-      const nextTextarea = els.libraryMain?.querySelector("#libraryContentInput");
-      if (nextTextarea) {
-        nextTextarea.focus();
-        nextTextarea.setSelectionRange(inserted.cursor, inserted.cursor);
-      }
+      // Update textarea in place WITHOUT rebuilding DOM or jumping scroll!
+      updateTextareaPreservingScroll(draft.content, inserted.cursor);
+      refreshEditorFragments({ rebuildImages: true });
+      setStatus("插图已插入光标处，正在自动存档。");
+      scheduleAutoSave({ immediate: true });
     } catch (error) {
-      isUploadingImage = false;
       setStatus(`插图上传失败：${error.message}`, true);
-      renderMainPane();
+    } finally {
+      isUploadingImage = false;
+      const nextBtn = els.libraryMain?.querySelector("#libraryInsertImageBtn");
+      if (nextBtn) {
+        nextBtn.disabled = false;
+        nextBtn.textContent = "在光标处插入图片";
+      }
     }
   }
 
@@ -311,86 +436,43 @@ export function createLibraryController({
       const text = await file.text();
       const parsed = parseImportedDocument(file.name, text);
       if (importTarget === "editor" && mode === "edit" && draft) {
-        if (!draft.title.trim()) draft.title = parsed.title;
+        if (!draft.title.trim()) {
+          draft.title = parsed.title;
+          const titleInput = els.libraryMain?.querySelector("#libraryTitleInput");
+          if (titleInput) titleInput.value = draft.title;
+        }
         draft.content = draft.content.trim()
           ? `${draft.content.trimEnd()}\n\n${parsed.content}`
           : parsed.content;
         draft.source_filename = parsed.sourceFilename;
-        persistDraft();
-        renderMainPane();
-        setStatus(`已导入「${file.name}」到当前编辑区。`);
+        updateTextareaPreservingScroll(draft.content);
+        refreshEditorFragments({ rebuildImages: true });
+        scheduleAutoSave({ immediate: true });
+        setStatus(`已导入「${file.name}」并自动存档。`);
       } else {
         openNewEditor({
           title: parsed.title,
           content: parsed.content,
           sourceFilename: parsed.sourceFilename,
         });
-        setStatus(`已导入「${file.name}」，可继续编辑、插图并保存。`);
+        setStatus(`已导入「${file.name}」并自动存档。`);
       }
     } catch (error) {
       setStatus(`文档读取失败：${error.message}`, true);
     }
   }
 
-  async function saveDraft() {
-    if (!draft || isSaving || !state.session?.user?.id) return;
-    const title = String(draft.title || "").trim() || "未命名文章";
-    const content = String(draft.content || "").trim();
-    if (!content) {
-      setStatus("请先粘贴文字、导入文档或插入图片再保存。", true);
-      return;
+  async function finishEditingToRead() {
+    if (draft && (isDirty || (!draft.id && (draft.title.trim() || draft.content.trim())))) {
+      await saveDraftToCloud({ silent: true });
     }
-
-    isSaving = true;
-    setStatus("正在保存文章…");
+    cancelAutosaveTimer();
+    mode = "read";
+    draft = null;
+    isDirty = false;
+    setStatus("");
+    renderShelf();
     renderMainPane();
-
-    const now = new Date().toISOString();
-    const existing = draft.id ? documents.find((item) => item.id === draft.id) : null;
-    const recordId = draft.id || crypto.randomUUID();
-    const normalizedImages = normalizeStoredImages(draft.images, content);
-    const record = {
-      id: recordId,
-      user_id: state.session.user.id,
-      title,
-      category: draft.category || DEFAULT_LIBRARY_CATEGORY,
-      content,
-      images: normalizedImages,
-      source_filename: draft.source_filename || "",
-      is_pinned: Boolean(draft.is_pinned),
-      created_at: existing?.created_at || now,
-      updated_at: now,
-    };
-
-    try {
-      const { error } = await libraryRepository.saveDocument(record);
-      if (error) throw error;
-      loadVersion += 1;
-
-      // Clean up any R2 images removed during editing.
-      if (existing && Array.isArray(existing.images)) {
-        const nextPaths = new Set(normalizedImages.map((img) => img.path).filter(Boolean));
-        const removedPaths = existing.images
-          .map((img) => img?.path)
-          .filter((path) => path && !nextPaths.has(path));
-        await Promise.allSettled(removedPaths.map((path) => imageService.deleteR2Object(path)));
-      }
-
-      documents = [record, ...documents.filter((item) => item.id !== recordId)];
-      activeId = recordId;
-      mode = "read";
-      draft = null;
-      isSaving = false;
-      clearPersistedDraft();
-      renderShelf();
-      renderMainPane();
-      setStatus("文章已保存。");
-      showToast?.("已保存到个人图书馆");
-    } catch (error) {
-      isSaving = false;
-      setStatus(`保存失败：${error.message}`, true);
-      renderMainPane();
-    }
   }
 
   async function togglePinActive() {
@@ -419,12 +501,12 @@ export function createLibraryController({
     if (!activeDoc) return;
     const confirmed = confirmAction
       ? await confirmAction({
-          title: "删除这篇文章？",
-          message: `确定永久删除「${activeDoc.title || "未命名文章"}」及文中上传的插图吗？此操作不可撤销。`,
-          confirmText: "删除文章",
+          title: "删除这部小说？",
+          message: `确定永久删除「${activeDoc.title || "未命名小说"}」及文中上传的插图吗？此操作不可撤销。`,
+          confirmText: "删除",
           danger: true,
         })
-      : globalThis.confirm?.(`确定删除「${activeDoc.title || "未命名文章"}」吗？`);
+      : globalThis.confirm?.(`确定删除「${activeDoc.title || "未命名小说"}」吗？`);
     if (!confirmed) return;
 
     try {
@@ -438,11 +520,11 @@ export function createLibraryController({
       await Promise.allSettled(paths.map((path) => imageService.deleteR2Object(path)));
 
       documents = documents.filter((item) => item.id !== activeDoc.id);
-      activeId = filterLibraryDocuments(documents, { query: searchQuery, category: activeCategory })[0]?.id || "";
+      activeId = filterLibraryDocuments(documents, { query: searchQuery, category: "全部" })[0]?.id || "";
       mobileView = "shelf";
       renderShelf();
       renderMainPane();
-      setStatus("文章已删除。");
+      setStatus("已删除。");
     } catch (error) {
       setStatus(`删除失败：${error.message}`, true);
     }
@@ -456,7 +538,7 @@ export function createLibraryController({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${(activeDoc.title || "library-article").replace(/[\\/:*?"<>|]/g, "_")}.md`;
+    link.download = `${(activeDoc.title || "novel").replace(/[\\/:*?"<>|]/g, "_")}.md`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -490,12 +572,12 @@ export function createLibraryController({
       const target = chapters[index];
       const textarea = els.libraryMain?.querySelector("#libraryContentInput");
       if (target && textarea) {
-        textarea.focus();
+        textarea.focus({ preventScroll: true });
         textarea.setSelectionRange(target.offset, target.offset);
       }
       const previewHeading = els.libraryMain?.querySelector(`#libraryPreviewBody #library-chapter-${index}`);
       previewHeading?.scrollIntoView({ behavior: "smooth", block: "start" });
-      refreshLivePreview();
+      refreshEditorFragments({ rebuildImages: false });
       return;
     }
 
@@ -518,13 +600,16 @@ export function createLibraryController({
     draft.content = inserted.content;
     const chapters = extractLibraryChapters(draft.content);
     activeChapterIndex = Math.max(0, chapters.length - 1);
-    persistDraft();
-    renderMainPane();
+
     const textarea = els.libraryMain?.querySelector("#libraryContentInput");
     if (textarea) {
-      textarea.focus();
+      textarea.value = draft.content;
+      textarea.focus({ preventScroll: true });
       textarea.setSelectionRange(inserted.cursor, inserted.cursor);
+      textarea.scrollTop = textarea.scrollHeight;
     }
+    refreshEditorFragments({ rebuildImages: false });
+    scheduleAutoSave();
   }
 
   function applyFormatSnippet(kind) {
@@ -533,7 +618,6 @@ export function createLibraryController({
     const start = textarea?.selectionStart ?? draft.content.length;
     const end = textarea?.selectionEnd ?? start;
     const snippets = {
-      heading: "## 小标题",
       quote: "> 引用一段喜欢的句子",
       rule: "---",
     };
@@ -541,20 +625,19 @@ export function createLibraryController({
     if (!snippet) return;
     const inserted = insertTextAtCursor(draft.content, start, end, snippet, { block: true });
     draft.content = inserted.content;
-    if (textarea) {
-      textarea.value = inserted.content;
-      textarea.focus();
-      textarea.setSelectionRange(inserted.cursor, inserted.cursor);
-    }
-    persistDraft();
-    refreshLivePreview();
+    updateTextareaPreservingScroll(draft.content, inserted.cursor);
+    refreshEditorFragments({ rebuildImages: false });
+    scheduleAutoSave();
   }
 
   function resetForUser(userId) {
+    cancelAutosaveTimer();
     loadedUserId = userId || "";
     documents = [];
     activeId = "";
+    activeChapterIndex = -1;
     draft = null;
+    isDirty = false;
     mode = "read";
     mobileView = "shelf";
     if (els.libraryShelfList) els.libraryShelfList.innerHTML = "";
@@ -569,7 +652,6 @@ export function createLibraryController({
     }
     loadedUserId = requestUserId;
     const requestVersion = ++loadVersion;
-    isLoading = true;
     if (els.libraryLoading) els.libraryLoading.hidden = false;
     setStatus("");
 
@@ -578,16 +660,10 @@ export function createLibraryController({
       if (error) throw error;
       if ((state.session?.user?.id || "") !== requestUserId || requestVersion !== loadVersion) return;
       documents = Array.isArray(data) ? data : [];
-      const sorted = filterLibraryDocuments(documents, { query: searchQuery, category: activeCategory });
+      const sorted = filterLibraryDocuments(documents, { query: searchQuery, category: "全部" });
       if (!activeId || !documents.some((doc) => doc.id === activeId)) {
         activeId = sorted[0]?.id || "";
       }
-
-      const savedDraft = readPersistedDraft();
-      if (savedDraft && savedDraft.content && !draft && mode === "read" && !documents.length) {
-        draft = savedDraft;
-      }
-
       renderShelf();
       if (mode !== "edit") {
         renderMainPane();
@@ -597,9 +673,8 @@ export function createLibraryController({
         setStatus(`图书馆加载失败：${error.message}`, true);
       }
     } finally {
-      if (requestVersion === loadVersion) {
-        isLoading = false;
-        if (els.libraryLoading) els.libraryLoading.hidden = true;
+      if (requestVersion === loadVersion && els.libraryLoading) {
+        els.libraryLoading.hidden = true;
       }
     }
   }
@@ -622,11 +697,10 @@ export function createLibraryController({
       renderShelf();
     });
 
-    els.libraryCategories?.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-library-category]");
-      if (!button) return;
-      activeCategory = button.dataset.libraryCategory || "全部";
-      renderShelf();
+    els.libraryDialog?.addEventListener("close", () => {
+      if (draft && isDirty) {
+        void saveDraftToCloud({ silent: true });
+      }
     });
 
     els.libraryShelfList?.addEventListener("click", (event) => {
@@ -695,13 +769,8 @@ export function createLibraryController({
           importTarget = "editor";
           els.libraryDocFileInput?.click();
         } else if (action === "edit") openEditForActive();
-        else if (action === "cancel-edit") {
-          mode = "read";
-          draft = null;
-          clearPersistedDraft();
-          setStatus("");
-          renderMainPane();
-        } else if (action === "save") void saveDraft();
+        else if (action === "finish-edit") void finishEditingToRead();
+        else if (action === "save-now") void saveDraftToCloud({ silent: false });
         else if (action === "toggle-pin") void togglePinActive();
         else if (action === "export") exportActiveMarkdown();
         else if (action === "delete") void deleteActiveDocument();
@@ -722,14 +791,28 @@ export function createLibraryController({
       const layoutBtn = event.target.closest("[data-library-layout]");
       if (layoutBtn) {
         editorLayout = layoutBtn.dataset.libraryLayout === "write" ? "write" : "split";
-        renderMainPane();
+        const shell = els.libraryMain?.querySelector(".library-editor-shell");
+        if (shell) {
+          shell.classList.toggle("is-layout-split", editorLayout === "split");
+          shell.classList.toggle("is-layout-write", editorLayout === "write");
+        }
+        els.libraryMain?.querySelectorAll("[data-library-layout]").forEach((btn) => {
+          btn.classList.toggle("is-active", btn.dataset.libraryLayout === editorLayout);
+        });
         return;
       }
 
       const mobileTabBtn = event.target.closest("[data-library-mobile-tab]");
       if (mobileTabBtn) {
         mobileTab = mobileTabBtn.dataset.libraryMobileTab === "preview" ? "preview" : "write";
-        renderMainPane();
+        const shell = els.libraryMain?.querySelector(".library-editor-shell");
+        if (shell) {
+          shell.classList.toggle("is-mobile-write", mobileTab === "write");
+          shell.classList.toggle("is-mobile-preview", mobileTab === "preview");
+        }
+        els.libraryMain?.querySelectorAll("[data-library-mobile-tab]").forEach((btn) => {
+          btn.classList.toggle("is-active", btn.dataset.libraryMobileTab === mobileTab);
+        });
         return;
       }
 
@@ -738,10 +821,9 @@ export function createLibraryController({
         const index = Number(imgLayoutBtn.dataset.libraryImageLayout);
         const layout = imgLayoutBtn.dataset.layout === "compact" ? "compact" : "wide";
         draft.content = updateInlineImageAt(draft.content, index, { layout });
-        const textarea = els.libraryMain?.querySelector("#libraryContentInput");
-        if (textarea) textarea.value = draft.content;
-        persistDraft();
-        refreshLivePreview();
+        updateTextareaPreservingScroll(draft.content);
+        refreshEditorFragments({ rebuildImages: true });
+        scheduleAutoSave();
         return;
       }
 
@@ -749,10 +831,9 @@ export function createLibraryController({
       if (imgRemoveBtn && draft) {
         const index = Number(imgRemoveBtn.dataset.libraryImageRemove);
         draft.content = removeInlineImageAt(draft.content, index);
-        const textarea = els.libraryMain?.querySelector("#libraryContentInput");
-        if (textarea) textarea.value = draft.content;
-        persistDraft();
-        refreshLivePreview();
+        updateTextareaPreservingScroll(draft.content);
+        refreshEditorFragments({ rebuildImages: true });
+        scheduleAutoSave();
         return;
       }
 
@@ -767,11 +848,9 @@ export function createLibraryController({
       if (!captionInput || !draft) return;
       const index = Number(captionInput.dataset.libraryImageCaption);
       draft.content = updateInlineImageAt(draft.content, index, { caption: captionInput.value });
-      const textarea = els.libraryMain?.querySelector("#libraryContentInput");
-      if (textarea) textarea.value = draft.content;
-      persistDraft();
-      const previewBody = els.libraryMain?.querySelector("#libraryPreviewBody");
-      if (previewBody) previewBody.innerHTML = renderLibraryArticleHtml(draft.content);
+      updateTextareaPreservingScroll(draft.content);
+      refreshEditorFragments({ rebuildImages: false });
+      scheduleAutoSave();
     });
 
     els.libraryLightboxClose?.addEventListener("click", closeLightbox);

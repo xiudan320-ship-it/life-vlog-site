@@ -231,25 +231,24 @@
             <header class="anniversary-dialog-head library-head">
               <div class="library-head-title-wrap">
                 <div class="library-head-title-row">
+                  <button class="library-btn library-exit-btn" id="libraryClose" type="button" aria-label="返回首页">← 返回首页</button>
                   <h2 id="libraryDialogTitle">个人图书馆</h2>
                   <span class="library-private-badge">仅自己可见</span>
                 </div>
-                <p class="library-head-subtitle" id="librarySubtitle">粘贴文字、上传文档与段落插图</p>
+                <p class="library-head-subtitle" id="librarySubtitle">私密小说创作与阅读 · 自动随时存档</p>
               </div>
               <div class="library-head-actions">
-                <button class="library-btn" id="libraryUploadButton" type="button">上传 .md / .txt</button>
-                <button class="library-btn library-btn-primary" id="libraryNewButton" type="button">+ 新建文章</button>
-                <button class="anniversary-close" id="libraryClose" type="button" aria-label="关闭图书馆">×</button>
+                <button class="library-btn" id="libraryUploadButton" type="button">导入文档</button>
+                <button class="library-btn library-btn-primary" id="libraryNewButton" type="button">+ 新建小说</button>
               </div>
             </header>
             <div class="library-body">
-              <aside class="library-sidebar" aria-label="文章书架">
-                <input class="library-search-input" id="librarySearch" type="search" placeholder="搜索标题或正文关键词…" aria-label="搜索图书馆文章" />
-                <div class="library-categories" id="libraryCategories" role="group" aria-label="文章分类"></div>
+              <aside class="library-sidebar" aria-label="小说书架与章节">
+                <input class="library-search-input" id="librarySearch" type="search" placeholder="搜索书名、章节或正文…" aria-label="搜索小说" />
                 <div class="library-loading" id="libraryLoading" hidden>正在整理书架…</div>
                 <div class="library-shelf-list" id="libraryShelfList"></div>
               </aside>
-              <section class="library-main" id="libraryMain" aria-label="阅读与编辑区"></section>
+              <section class="library-main" id="libraryMain" aria-label="小说阅读与写作区"></section>
             </div>
             <div class="library-footer-status">
               <p class="status-line" id="libraryStatus" role="status" aria-live="polite"></p>
