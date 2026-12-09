@@ -166,17 +166,34 @@ export function createLibraryController({
     const slider = els.libraryMain?.querySelector("#libraryProgressSlider");
     const progressText = els.libraryMain?.querySelector("#libraryProgressText");
 
-    scrollEl?.addEventListener("scroll", () => {
-      const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
-      progressPercent = maxScroll > 0 ? Math.min(100, Math.max(0, Math.round((scrollEl.scrollTop / maxScroll) * 100))) : 0;
-      if (progressText) progressText.textContent = `${progressPercent}%`;
-      if (slider) slider.value = String(progressPercent);
-    });
+    let scrollRafPending = false;
+    let lastPaintedPercent = progressPercent;
+    scrollEl?.addEventListener(
+      "scroll",
+      () => {
+        if (scrollRafPending) return;
+        scrollRafPending = true;
+        globalThis.requestAnimationFrame?.(() => {
+          scrollRafPending = false;
+          const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
+          const nextPercent =
+            maxScroll > 0 ? Math.min(100, Math.max(0, Math.round((scrollEl.scrollTop / maxScroll) * 100))) : 0;
+          progressPercent = nextPercent;
+          if (nextPercent !== lastPaintedPercent) {
+            lastPaintedPercent = nextPercent;
+            if (progressText) progressText.textContent = `${nextPercent}%`;
+            if (slider) slider.value = String(nextPercent);
+          }
+        });
+      },
+      { passive: true },
+    );
 
     slider?.addEventListener("input", () => {
       if (!scrollEl) return;
       const pct = Number(slider.value) || 0;
       progressPercent = pct;
+      lastPaintedPercent = pct;
       const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
       if (maxScroll > 0) {
         scrollEl.scrollTop = Math.round((pct / 100) * maxScroll);
@@ -830,6 +847,13 @@ export function createLibraryController({
       searchQuery = els.librarySearch.value || "";
       renderShelf();
     });
+
+    els.libraryDialog?.addEventListener("touchstart", (event) => {
+      event.stopPropagation();
+    }, { passive: true });
+    els.libraryDialog?.addEventListener("touchmove", (event) => {
+      event.stopPropagation();
+    }, { passive: true });
 
     els.libraryDialog?.addEventListener("close", () => {
       if (draft && isDirty) {
