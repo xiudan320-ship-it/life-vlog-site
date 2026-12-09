@@ -84,6 +84,24 @@ export function createTodayMoodController({
   let dayLoadPromise = null;
   let dayLoadKey = "";
   let dayContextSyncPending = false;
+  let autoPromptedDayKey = "";
+
+  function maybeAutoPromptTodayMood(userId, dateKey) {
+    if (!userId || !dateKey) return;
+    const promptKey = `${userId}:${dateKey}`;
+    if (autoPromptedDayKey === promptKey) return;
+    if (state.entriesByUserId.has(userId)) {
+      autoPromptedDayKey = promptKey;
+      return;
+    }
+    const doc = windowTarget?.document;
+    if (!doc) return;
+    if (doc.querySelector("dialog[open]")) return;
+    const galleryEl = elements?.galleryPage || doc.querySelector("#galleryPage");
+    if (galleryEl?.hidden) return;
+    autoPromptedDayKey = promptKey;
+    void openSeat(userId);
+  }
 
   function currentUserId() {
     return String(getSession?.()?.user?.id || "").trim();
@@ -324,6 +342,7 @@ export function createTodayMoodController({
       state.hasLocalResult = true;
       state.stale = false;
       render();
+      maybeAutoPromptTodayMood(userId, dateKey);
       return state.entries;
     }
 
@@ -347,6 +366,7 @@ export function createTodayMoodController({
         state.error = "";
         moodCache.write(userId, dateKey, normalizedRows);
         render();
+        maybeAutoPromptTodayMood(userId, dateKey);
         return state.entries;
       } catch (error) {
         if (currentRequestId !== requestId || revision !== state.requestRevision) return [];

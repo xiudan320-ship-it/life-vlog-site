@@ -75,8 +75,26 @@ export function startAppRuntime(runtime) {
   void pwaUpdateController.initialize();
   const initialRoute = parseRoute(window.location);
   setActivePage?.(initialRoute.page);
+  function scrollToToolDockOnStartup() {
+    if (initialRoute.page !== "gallery") return;
+    if (window.location.hash && window.location.hash !== "#gallery") return;
+    if ((window.scrollY || 0) > 40) return;
+    const dock = elements?.toolDock || document.querySelector(".tool-dock");
+    if (!dock) return;
+    const topbarHeight = document.querySelector(".topbar")?.getBoundingClientRect().height || 64;
+    const rect = dock.getBoundingClientRect();
+    if (!rect.height) return;
+    const top = Math.max(0, (window.scrollY || 0) + rect.top - topbarHeight - 12);
+    window.scrollTo({ top, behavior: "instant" });
+  }
+
   void startupController.start({
     prepareBeforeSplash: initialRoute.page === "gallery",
     activateInitialRoute: () => switchPage(initialRoute.page, { historyMode: "replace", focusHeading: false }),
+  }).then((ready) => {
+    if (!ready) return;
+    window.requestAnimationFrame(() => {
+      scrollToToolDockOnStartup();
+    });
   });
 }
