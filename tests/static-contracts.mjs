@@ -89,7 +89,7 @@ assert.equal(await access(join(root, "manifest.webmanifest")).then(() => true, (
 assert.doesNotMatch(html, /[◐⚙♢⛶⌗⇩↻]/);
 assert.doesNotMatch(html, />[♥♡📌＋⌕⌂]</);
 assert.doesNotMatch(html, /家庭足迹|data-tool-id="timeline"/);
-assert.match(appRuntimeConfig, /TOOL_DOCK_MOBILE_DEFAULT_ORDER: \["anniversary", "library", "thanks"\]/);
+assert.match(appRuntimeConfig, /TOOL_DOCK_MOBILE_DEFAULT_ORDER: \["anniversary", "thanks", "library"\]/);
 const toolDockMarkup = html.match(/<section class="tool-dock"[\s\S]*?<\/section>/)?.[0] || "";
 assert.ok(toolDockMarkup, "tool dock markup is missing");
 assert.doesNotMatch(toolDockMarkup, /<svg\b/);

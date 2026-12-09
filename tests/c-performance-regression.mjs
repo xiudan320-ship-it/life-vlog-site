@@ -433,7 +433,7 @@ async function testHomeUiOptimization(browser) {
         viewportWidth: document.documentElement.clientWidth,
       };
     });
-    assert.deepEqual(mobileLayout.tools, ["时间纪念册", "图书馆", "留言"], `mobile tool order changed: ${JSON.stringify(mobileLayout)}`);
+    assert.deepEqual(mobileLayout.tools, ["时间纪念册", "留言", "图书馆"], `mobile tool order changed: ${JSON.stringify(mobileLayout)}`);
     assert.ok(mobileLayout.toolRects.every(({ width, height }) => width > 0 && height >= 64), `mobile first tools lost their complete card targets: ${JSON.stringify(mobileLayout)}`);
     assert.equal(mobileLayout.menuTriggers, 0, "mobile gallery unexpectedly rendered desktop more-menu triggers");
     assert.equal(mobileLayout.searchDisplay, "grid", `mobile search lost its compact grid: ${JSON.stringify(mobileLayout)}`);
@@ -2105,7 +2105,7 @@ async function testMobileToolDock(browser) {
           documentWidth: document.documentElement.scrollWidth,
         };
       });
-      assert.deepEqual(layout.ids.slice(0, 3), ["anniversary", "library", "thanks"], `${viewport.width}px mobile tool dock default order changed: ${JSON.stringify(layout)}`);
+      assert.deepEqual(layout.ids.slice(0, 3), ["anniversary", "thanks", "library"], `${viewport.width}px mobile tool dock default order changed: ${JSON.stringify(layout)}`);
       assert.equal(layout.ids.length, 8, `${viewport.width}px mobile tool dock did not keep swipeable entries: ${JSON.stringify(layout)}`);
       assert.equal(layout.ids.at(-1), "monster", `${viewport.width}px game preview is missing from the end of the swipe rail`);
       assert.equal(layout.display, "flex", `${viewport.width}px mobile tool dock is not a horizontal card rail: ${JSON.stringify(layout)}`);
@@ -2142,7 +2142,8 @@ async function testLibraryWorkflowAndAlignment(browser) {
     await page.waitForSelector("#libraryTitleInput", { timeout: 10000 });
     await page.fill("#libraryTitleInput", "秋日京都随笔");
     await page.selectOption("#libraryCategorySelect", "小说");
-    await page.fill("#libraryContentInput", "清晨从哲学之道往南走。\n\n午后沿着鸭川折返。");
+    await page.fill("#libraryContentInput", "第一章 雨夜初遇\n\n清晨从哲学之道往南走。\n\n## 第二章 鸭川归途\n\n午后沿着鸭川折返。");
+    await page.waitForFunction(() => document.querySelectorAll("#libraryEditorChaptersList .library-chapter-item").length === 2, null, { timeout: 10000 });
     const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
     await page.setInputFiles("#libraryImageFileInput", {
       name: "scene.png",
@@ -2155,17 +2156,22 @@ async function testLibraryWorkflowAndAlignment(browser) {
     await page.click("[data-library-action='save']");
     await page.waitForSelector("#libraryShelfList .library-doc-card", { timeout: 10000 });
     await page.waitForSelector(".library-article:not(.library-article-preview) .library-figure-compact figcaption", { timeout: 10000 });
+    await page.click("#libraryShelfList [data-library-jump-chapter='1']");
     const rendered = await page.evaluate(() => ({
       title: document.querySelector(".library-article-title")?.textContent?.trim() || "",
       caption: document.querySelector(".library-article .library-figure-compact figcaption")?.textContent?.trim() || "",
       hasImg: Boolean(document.querySelector(".library-article .library-figure-compact img")?.getAttribute("src")),
       shelfCount: document.querySelectorAll("#libraryShelfList .library-doc-card").length,
+      chapterCount: document.querySelectorAll("#libraryShelfList .library-chapter-item").length,
+      activeChapter: document.querySelector("#libraryShelfList .library-chapter-item.is-active .library-chapter-title")?.textContent?.trim() || "",
       overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     }));
     assert.equal(rendered.title, "秋日京都随笔");
     assert.equal(rendered.caption, "窗台黑猫与午后绿意");
     assert.equal(rendered.hasImg, true);
     assert.equal(rendered.shelfCount, 1);
+    assert.equal(rendered.chapterCount, 2);
+    assert.equal(rendered.activeChapter, "第二章 鸭川归途");
     assert.equal(rendered.overflow, false);
     assert.deepEqual(result.errors, [], `library workflow errors: ${result.errors.join(" | ")}`);
   } finally {

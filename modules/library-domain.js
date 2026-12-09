@@ -4,6 +4,47 @@ export const LIBRARY_CATEGORIES = ["全部", "小说", "随笔", "读书笔记",
 export const DEFAULT_LIBRARY_CATEGORY = "随笔";
 
 const INLINE_IMAGE_PATTERN = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+const MARKDOWN_HEADING_LINE = /^(#{1,3})\s+(.+)$/;
+const PLAIN_CHAPTER_LINE = /^(?:第[零一二三四五六七八九十百千万0-9]+[章回节卷部篇](?:[\s：:·\-—]+.+)?|Chapter\s+\d+(?:[\s：:·\-—]+.+)?)$/i;
+
+function matchChapterLine(line = "") {
+  const trimmed = String(line || "").trim();
+  if (!trimmed) return null;
+  const headingMatch = trimmed.match(MARKDOWN_HEADING_LINE);
+  if (headingMatch) {
+    return { title: headingMatch[2].trim(), level: headingMatch[1].length };
+  }
+  if (PLAIN_CHAPTER_LINE.test(trimmed)) {
+    return { title: trimmed, level: 2 };
+  }
+  return null;
+}
+
+export function extractLibraryChapters(content = "") {
+  const text = normalizeLineEndings(content);
+  const lines = text.split("\n");
+  const chapters = [];
+  let offset = 0;
+
+  for (const line of lines) {
+    const matched = matchChapterLine(line);
+    if (matched) {
+      chapters.push({
+        index: chapters.length,
+        title: matched.title,
+        level: matched.level,
+        offset,
+      });
+    }
+    offset += line.length + 1;
+  }
+  return chapters;
+}
+
+export function buildNextChapterSnippet(content = "") {
+  const nextNumber = extractLibraryChapters(content).length + 1;
+  return `## 第 ${nextNumber} 章 `;
+}
 
 export function normalizeLineEndings(text) {
   return String(text ?? "").replace(/\r\n?/g, "\n");
@@ -212,14 +253,19 @@ export function renderLibraryArticleHtml(content = "", { resolveUrl } = {}) {
     return '<p class="library-empty-paragraph">正文还是空的，可以直接粘贴文字或点击「在光标处插入图片」开始写作。</p>';
   }
 
-  // Split blocks while isolating standalone image tokens onto their own blocks for harmonious display.
-  const expanded = text.replace(INLINE_IMAGE_PATTERN, (full) => `\n\n${full}\n\n`);
+  // Isolate standalone image tokens and chapter lines onto their own blocks for harmonious display.
+  const isolatedLines = text
+    .split("\n")
+    .map((line) => (matchChapterLine(line) ? `\n\n${line.trim()}\n\n` : line))
+    .join("\n");
+  const expanded = isolatedLines.replace(INLINE_IMAGE_PATTERN, (full) => `\n\n${full}\n\n`);
   const blocks = expanded
     .split(/\n{2,}/)
     .map((block) => block.trim())
     .filter(Boolean);
 
   const htmlParts = [];
+  let chapterIndex = 0;
 
   for (const block of blocks) {
     const singleImageMatch = block.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
@@ -235,10 +281,14 @@ export function renderLibraryArticleHtml(content = "", { resolveUrl } = {}) {
       continue;
     }
 
-    const headingMatch = block.match(/^(#{1,3})\s+(.+)$/);
-    if (headingMatch && !block.includes("\n")) {
-      const level = Math.min(4, headingMatch[1].length + 1);
-      htmlParts.push(`<h${level} class="library-heading library-heading-${level}">${renderInlineFormatting(headingMatch[2].trim())}</h${level}>`);
+    const chapterMatch = !block.includes("\n") ? matchChapterLine(block) : null;
+    if (chapterMatch) {
+      const level = Math.min(4, chapterMatch.level + 1);
+      const idAttr = `id="library-chapter-${chapterIndex}" data-library-chapter-id="${chapterIndex}"`;
+      htmlParts.push(
+        `<h${level} ${idAttr} class="library-heading library-heading-${level} library-chapter-heading">${renderInlineFormatting(chapterMatch.title)}</h${level}>`,
+      );
+      chapterIndex += 1;
       continue;
     }
 

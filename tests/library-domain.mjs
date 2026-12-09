@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import {
   buildLibraryExcerpt,
   buildMarkdownExport,
+  buildNextChapterSnippet,
   countLibraryWords,
   extractInlineImages,
+  extractLibraryChapters,
   filterLibraryDocuments,
   formatImageToken,
   insertTextAtCursor,
@@ -78,4 +80,17 @@ test("word count, excerpt, filtering, stored image pruning, and markdown export"
   assert.equal(filterLibraryDocuments(docs, { category: "小说" }).length, 1);
 
   assert.equal(buildMarkdownExport({ title: "测试", content: "正文" }), "# 测试\n\n正文\n");
+});
+
+test("extractLibraryChapters recognizes plain-text and markdown novel chapters with anchors", () => {
+  const novel = "第一章 初遇雨夜\n\n清晨从哲学之道往南走。\n\n## 第二章 归途\n\n午后沿着鸭川折返。";
+  const chapters = extractLibraryChapters(novel);
+  assert.equal(chapters.length, 2);
+  assert.equal(chapters[0].title, "第一章 初遇雨夜");
+  assert.equal(chapters[1].title, "第二章 归途");
+  assert.equal(buildNextChapterSnippet(novel), "## 第 3 章 ");
+
+  const html = renderLibraryArticleHtml(novel);
+  assert.match(html, /id="library-chapter-0"[^>]*>第一章 初遇雨夜<\/h3>/);
+  assert.match(html, /id="library-chapter-1"[^>]*>第二章 归途<\/h3>/);
 });

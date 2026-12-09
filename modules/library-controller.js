@@ -1,7 +1,9 @@
 import {
   DEFAULT_LIBRARY_CATEGORY,
   buildMarkdownExport,
+  buildNextChapterSnippet,
   extractInlineImages,
+  extractLibraryChapters,
   filterLibraryDocuments,
   formatImageToken,
   insertTextAtCursor,
@@ -13,6 +15,7 @@ import {
 } from "./library-domain.js";
 import {
   buildLibraryCategoryChipsMarkup,
+  buildLibraryChapterItemsMarkup,
   buildLibraryEditorMarkup,
   buildLibraryInlineImagesMarkup,
   buildLibraryReaderMarkup,
@@ -34,6 +37,8 @@ export function createLibraryController({
   let loadedUserId = "";
   let loadVersion = 0;
   let activeId = "";
+  let activeChapterIndex = -1;
+  let mobileTocOpen = false;
   let mode = "read"; // "read" | "edit"
   let mobileView = "shelf"; // "shelf" | "detail"
   let editorLayout = "split"; // "split" | "write"
@@ -104,6 +109,7 @@ export function createLibraryController({
       els.libraryShelfList.innerHTML = buildLibraryShelfMarkup({
         documents: filtered,
         activeId,
+        activeChapterIndex,
       });
     }
     updateCountSubtitle();
@@ -122,11 +128,14 @@ export function createLibraryController({
 
     if (mode === "edit" && draft) {
       const inlineImages = extractInlineImages(draft.content);
+      const chapters = extractLibraryChapters(draft.content);
       const previewHtml = renderLibraryArticleHtml(draft.content);
       els.libraryMain.innerHTML = buildLibraryEditorMarkup({
         draft,
         previewHtml,
         inlineImages,
+        chapters,
+        activeChapterIndex,
         editorLayout,
         mobileTab,
         isSaving,
@@ -137,10 +146,14 @@ export function createLibraryController({
     }
 
     const activeDoc = getActiveDocument();
+    const chapters = activeDoc ? extractLibraryChapters(activeDoc.content) : [];
     const readingHtml = activeDoc ? renderLibraryArticleHtml(activeDoc.content) : "";
     els.libraryMain.innerHTML = buildLibraryReaderMarkup({
       doc: activeDoc,
       readingHtml,
+      chapters,
+      activeChapterIndex,
+      mobileTocOpen,
     });
   }
 
@@ -150,12 +163,22 @@ export function createLibraryController({
     const previewBody = els.libraryMain?.querySelector("#libraryPreviewBody");
     const imagesList = els.libraryMain?.querySelector("#libraryImagesList");
     const imageCount = els.libraryMain?.querySelector("#libraryImageCount");
+    const chaptersRail = els.libraryMain?.querySelector("#libraryEditorChaptersRail");
+    const chaptersList = els.libraryMain?.querySelector("#libraryEditorChaptersList");
+    const chapterCount = els.libraryMain?.querySelector("#libraryEditorChapterCount");
+    const editorShell = els.libraryMain?.querySelector(".library-editor-shell");
     const inlineImages = extractInlineImages(draft.content);
+    const chapters = extractLibraryChapters(draft.content);
+    const showChapterRail = (draft.category || DEFAULT_LIBRARY_CATEGORY) === "小说" || chapters.length > 0;
 
     if (previewTitle) previewTitle.textContent = draft.title || "未命名文章";
     if (previewBody) previewBody.innerHTML = renderLibraryArticleHtml(draft.content);
     if (imageCount) imageCount.textContent = String(inlineImages.length);
     if (imagesList) imagesList.innerHTML = buildLibraryInlineImagesMarkup(inlineImages);
+    if (chapterCount) chapterCount.textContent = String(chapters.length);
+    if (chaptersList) chaptersList.innerHTML = buildLibraryChapterItemsMarkup(chapters, activeChapterIndex);
+    if (chaptersRail) chaptersRail.hidden = !showChapterRail;
+    if (editorShell) editorShell.classList.toggle("has-chapter-rail", showChapterRail);
   }
 
   function bindEditorInputs() {
@@ -175,6 +198,7 @@ export function createLibraryController({
       if (!draft) return;
       draft.category = categorySelect.value || DEFAULT_LIBRARY_CATEGORY;
       persistDraft();
+      refreshLivePreview();
     });
 
     contentInput?.addEventListener("input", () => {
@@ -456,6 +480,53 @@ export function createLibraryController({
     if (els.libraryLightboxImage) els.libraryLightboxImage.removeAttribute("src");
   }
 
+  function jumpToChapter(chapterIndex) {
+    const index = Number(chapterIndex);
+    if (!Number.isFinite(index) || index < 0) return;
+    activeChapterIndex = index;
+
+    if (mode === "edit" && draft) {
+      const chapters = extractLibraryChapters(draft.content);
+      const target = chapters[index];
+      const textarea = els.libraryMain?.querySelector("#libraryContentInput");
+      if (target && textarea) {
+        textarea.focus();
+        textarea.setSelectionRange(target.offset, target.offset);
+      }
+      const previewHeading = els.libraryMain?.querySelector(`#libraryPreviewBody #library-chapter-${index}`);
+      previewHeading?.scrollIntoView({ behavior: "smooth", block: "start" });
+      refreshLivePreview();
+      return;
+    }
+
+    mobileTocOpen = false;
+    mobileView = "detail";
+    renderShelf();
+    renderMainPane();
+    const heading = els.libraryMain?.querySelector(`#library-chapter-${index}`);
+    heading?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function addNewChapter() {
+    if (mode !== "edit") {
+      openEditForActive();
+    }
+    if (!draft) return;
+    const snippet = buildNextChapterSnippet(draft.content);
+    const endPos = draft.content.length;
+    const inserted = insertTextAtCursor(draft.content, endPos, endPos, snippet, { block: true });
+    draft.content = inserted.content;
+    const chapters = extractLibraryChapters(draft.content);
+    activeChapterIndex = Math.max(0, chapters.length - 1);
+    persistDraft();
+    renderMainPane();
+    const textarea = els.libraryMain?.querySelector("#libraryContentInput");
+    if (textarea) {
+      textarea.focus();
+      textarea.setSelectionRange(inserted.cursor, inserted.cursor);
+    }
+  }
+
   function applyFormatSnippet(kind) {
     if (!draft) return;
     const textarea = els.libraryMain?.querySelector("#libraryContentInput");
@@ -559,9 +630,21 @@ export function createLibraryController({
     });
 
     els.libraryShelfList?.addEventListener("click", (event) => {
+      const chapterBtn = event.target.closest("[data-library-jump-chapter]");
+      if (chapterBtn) {
+        jumpToChapter(chapterBtn.dataset.libraryJumpChapter);
+        return;
+      }
+      const addChapterBtn = event.target.closest("[data-library-action='add-chapter']");
+      if (addChapterBtn) {
+        addNewChapter();
+        return;
+      }
       const card = event.target.closest("[data-library-doc-id]");
       if (!card) return;
       activeId = card.dataset.libraryDocId || "";
+      activeChapterIndex = -1;
+      mobileTocOpen = false;
       mode = "read";
       mobileView = "detail";
       setStatus("");
@@ -591,11 +674,21 @@ export function createLibraryController({
     });
 
     els.libraryMain?.addEventListener("click", (event) => {
+      const chapterBtn = event.target.closest("[data-library-jump-chapter]");
+      if (chapterBtn) {
+        jumpToChapter(chapterBtn.dataset.libraryJumpChapter);
+        return;
+      }
+
       const actionBtn = event.target.closest("[data-library-action]");
       if (actionBtn) {
         const action = actionBtn.dataset.libraryAction;
         if (action === "new") openNewEditor();
-        else if (action === "upload") {
+        else if (action === "add-chapter") addNewChapter();
+        else if (action === "toggle-mobile-toc") {
+          mobileTocOpen = !mobileTocOpen;
+          renderMainPane();
+        } else if (action === "upload") {
           importTarget = "new";
           els.libraryDocFileInput?.click();
         } else if (action === "import-into-editor") {

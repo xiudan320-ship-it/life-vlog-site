@@ -5,6 +5,7 @@ import {
   countLibraryWords,
   estimateReadMinutes,
   extractInlineImages,
+  extractLibraryChapters,
   isSafeImageUrl,
 } from "./library-domain.js";
 import { escapeHtml, formatCommentTime } from "./ui-formatters.js";
@@ -16,7 +17,22 @@ export function buildLibraryCategoryChipsMarkup(activeCategory = "全部") {
   }).join("");
 }
 
-export function buildLibraryShelfMarkup({ documents = [], activeId = "" }) {
+export function buildLibraryChapterItemsMarkup(chapters = [], activeChapterIndex = -1) {
+  if (!chapters.length) {
+    return `<p class="library-chapter-empty">还没有章节。正文里写「第一章 标题」或点「+ 新建章节」会自动生成目录。</p>`;
+  }
+  return chapters
+    .map((chapter) => {
+      const isActive = chapter.index === activeChapterIndex;
+      return `<button class="library-chapter-item${isActive ? " is-active" : ""}" type="button" data-library-jump-chapter="${chapter.index}" aria-current="${isActive ? "location" : "false"}">
+        <span class="library-chapter-num">${chapter.index + 1}</span>
+        <span class="library-chapter-title">${escapeHtml(chapter.title)}</span>
+      </button>`;
+    })
+    .join("");
+}
+
+export function buildLibraryShelfMarkup({ documents = [], activeId = "", activeChapterIndex = -1 }) {
   if (!documents.length) {
     return `<div class="library-shelf-empty">
       <strong>书架还是空的</strong>
@@ -29,25 +45,45 @@ export function buildLibraryShelfMarkup({ documents = [], activeId = "" }) {
       const isActive = doc.id === activeId;
       const wordCount = countLibraryWords(doc.content);
       const imgCount = extractInlineImages(doc.content).length;
+      const chapters = extractLibraryChapters(doc.content);
       const category = doc.category || DEFAULT_LIBRARY_CATEGORY;
       const excerpt = buildLibraryExcerpt(doc.content, 58);
       const timeLabel = formatCommentTime(doc.updated_at || doc.created_at);
-      return `<button class="library-doc-card${isActive ? " is-active" : ""}" type="button" data-library-doc-id="${escapeHtml(doc.id)}" aria-current="${isActive ? "true" : "false"}">
-        <span class="library-doc-card-head">
-          <strong>${escapeHtml(doc.title || "未命名文章")}</strong>
-          ${doc.is_pinned ? '<em class="library-pin-badge">置顶</em>' : ""}
-        </span>
-        <span class="library-doc-card-excerpt">${escapeHtml(excerpt)}</span>
-        <span class="library-doc-card-meta">
-          <i class="library-tag">${escapeHtml(category)}</i>
-          <span>${wordCount.toLocaleString("zh-CN")} 字 · ${escapeHtml(timeLabel)}${imgCount ? ` · 含 ${imgCount} 图` : ""}</span>
-        </span>
-      </button>`;
+      const showChapters = isActive && (category === "小说" || chapters.length > 0);
+      const chapterTreeHtml = showChapters
+        ? `<div class="library-shelf-chapters" aria-label="章节目录">
+            <div class="library-shelf-chapters-head">
+              <span>章节目录（${chapters.length} 章）</span>
+              <button class="library-chapter-add-link" type="button" data-library-action="add-chapter">+ 新建章节</button>
+            </div>
+            <div class="library-chapter-list">${buildLibraryChapterItemsMarkup(chapters, activeChapterIndex)}</div>
+          </div>`
+        : "";
+      return `<div class="library-doc-group">
+        <button class="library-doc-card${isActive ? " is-active" : ""}" type="button" data-library-doc-id="${escapeHtml(doc.id)}" aria-current="${isActive ? "true" : "false"}">
+          <span class="library-doc-card-head">
+            <strong>${escapeHtml(doc.title || "未命名文章")}</strong>
+            ${doc.is_pinned ? '<em class="library-pin-badge">置顶</em>' : ""}
+          </span>
+          <span class="library-doc-card-excerpt">${escapeHtml(excerpt)}</span>
+          <span class="library-doc-card-meta">
+            <i class="library-tag">${escapeHtml(category)}</i>
+            <span>${wordCount.toLocaleString("zh-CN")} 字 · ${escapeHtml(timeLabel)}${chapters.length ? ` · ${chapters.length} 章` : ""}${imgCount ? ` · 含 ${imgCount} 图` : ""}</span>
+          </span>
+        </button>
+        ${chapterTreeHtml}
+      </div>`;
     })
     .join("");
 }
 
-export function buildLibraryReaderMarkup({ doc, readingHtml }) {
+export function buildLibraryReaderMarkup({
+  doc,
+  readingHtml,
+  chapters = [],
+  activeChapterIndex = -1,
+  mobileTocOpen = false,
+}) {
   if (!doc) {
     return `<div class="library-reader-empty">
       <h3>欢迎来到个人图书馆</h3>
@@ -63,20 +99,33 @@ export function buildLibraryReaderMarkup({ doc, readingHtml }) {
   const readMinutes = estimateReadMinutes(wordCount);
   const category = doc.category || DEFAULT_LIBRARY_CATEGORY;
   const timeLabel = formatCommentTime(doc.updated_at || doc.created_at);
+  const mobileTocHtml =
+    chapters.length && mobileTocOpen
+      ? `<nav class="library-mobile-toc" aria-label="章节目录">
+          <div class="library-shelf-chapters-head">
+            <span>章节目录（${chapters.length} 章）</span>
+            <button class="library-chapter-add-link" type="button" data-library-action="toggle-mobile-toc">收起</button>
+          </div>
+          <div class="library-chapter-list">${buildLibraryChapterItemsMarkup(chapters, activeChapterIndex)}</div>
+        </nav>`
+      : "";
 
   return `<div class="library-reader-toolbar">
       <div class="library-reader-meta">
         <button class="library-btn library-mobile-back" type="button" data-library-action="back-shelf">← 书架</button>
+        ${chapters.length ? `<button class="library-btn library-mobile-toc-btn" type="button" data-library-action="toggle-mobile-toc">目录 (${chapters.length})</button>` : ""}
         <span class="library-tag is-accent">${escapeHtml(category)}</span>
         <span class="library-meta-text">更新于 ${escapeHtml(timeLabel)} · ${wordCount.toLocaleString("zh-CN")} 字 · 约 ${readMinutes} 分钟阅读</span>
       </div>
       <div class="library-reader-actions">
+        ${category === "小说" ? '<button class="library-btn library-btn-accent-soft" type="button" data-library-action="add-chapter">+ 新建章节</button>' : ""}
         <button class="library-btn" type="button" data-library-action="toggle-pin">${doc.is_pinned ? "取消置顶" : "置顶"}</button>
         <button class="library-btn" type="button" data-library-action="export">导出 .md</button>
         <button class="library-btn library-btn-primary" type="button" data-library-action="edit">编辑文章</button>
         <button class="library-btn library-btn-danger" type="button" data-library-action="delete">删除</button>
       </div>
     </div>
+    ${mobileTocHtml}
     <article class="library-article">
       <h1 class="library-article-title">${escapeHtml(doc.title || "未命名文章")}</h1>
       <div class="library-article-body">${readingHtml}</div>
@@ -119,6 +168,8 @@ export function buildLibraryEditorMarkup({
   draft,
   previewHtml,
   inlineImages = [],
+  chapters = [],
+  activeChapterIndex = -1,
   editorLayout = "split",
   mobileTab = "write",
   isSaving = false,
@@ -127,8 +178,9 @@ export function buildLibraryEditorMarkup({
   const categoryOptions = LIBRARY_CATEGORIES.filter((item) => item !== "全部")
     .map((item) => `<option value="${escapeHtml(item)}"${(draft.category || DEFAULT_LIBRARY_CATEGORY) === item ? " selected" : ""}>${escapeHtml(item)}</option>`)
     .join("");
+  const showChapterRail = (draft.category || DEFAULT_LIBRARY_CATEGORY) === "小说" || chapters.length > 0;
 
-  return `<div class="library-editor-shell is-layout-${escapeHtml(editorLayout)} is-mobile-${escapeHtml(mobileTab)}">
+  return `<div class="library-editor-shell is-layout-${escapeHtml(editorLayout)} is-mobile-${escapeHtml(mobileTab)}${showChapterRail ? " has-chapter-rail" : ""}">
     <div class="library-editor-topbar">
       <div class="library-editor-topbar-left">
         <button class="library-btn" type="button" data-library-action="cancel-edit">← 返回阅读</button>
@@ -143,10 +195,11 @@ export function buildLibraryEditorMarkup({
     <div class="library-editor-toolbar">
       <div class="library-editor-tools">
         <button class="library-btn library-btn-accent-soft" type="button" data-library-action="insert-image" ${isUploadingImage ? "disabled" : ""}>${isUploadingImage ? "上传图片中…" : "在光标处插入图片"}</button>
+        <button class="library-btn${(draft.category || "") === "小说" ? " library-btn-accent-soft" : ""}" type="button" data-library-action="add-chapter">+ 新建章节</button>
         <button class="library-btn" type="button" data-library-format="heading">小标题</button>
         <button class="library-btn" type="button" data-library-format="quote">引用</button>
         <button class="library-btn" type="button" data-library-format="rule">分割线</button>
-        <span class="library-editor-paste-tip">支持直接粘贴大段文字或剪贴板图片（Ctrl+V）</span>
+        <span class="library-editor-paste-tip">支持直接粘贴大段文字、小说章节或剪贴板图片（Ctrl+V）</span>
       </div>
       <div class="library-editor-view-switch">
         <button class="library-mini-btn${editorLayout === "split" ? " is-active" : ""}" type="button" data-library-layout="split">分栏预览</button>
@@ -158,7 +211,17 @@ export function buildLibraryEditorMarkup({
       </div>
     </div>
 
-    <div class="library-editor-split">
+    <div class="library-editor-workspace">
+      <aside class="library-editor-chapters-rail" id="libraryEditorChaptersRail" aria-label="章节目录"${showChapterRail ? "" : " hidden"}>
+        <div class="library-shelf-chapters-head">
+          <span>章节目录（<strong id="libraryEditorChapterCount">${chapters.length}</strong> 章）</span>
+          <button class="library-chapter-add-link" type="button" data-library-action="add-chapter">+ 新章</button>
+        </div>
+        <div class="library-chapter-list" id="libraryEditorChaptersList">
+          ${buildLibraryChapterItemsMarkup(chapters, activeChapterIndex)}
+        </div>
+      </aside>
+      <div class="library-editor-split">
       <div class="library-editor-write-pane">
         <div class="library-editor-meta-row">
           <input
@@ -198,6 +261,7 @@ export function buildLibraryEditorMarkup({
           <div class="library-article-body" id="libraryPreviewBody">${previewHtml}</div>
         </article>
       </div>
+    </div>
     </div>
   </div>`;
 }

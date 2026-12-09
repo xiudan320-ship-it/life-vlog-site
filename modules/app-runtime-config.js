@@ -107,8 +107,8 @@ export const APP_RUNTIME_CONFIG = Object.freeze({
   MIN_CACHE_MB: 20,
   MAX_CACHE_MB: 2000,
   TOOL_DOCK_ORDER_KEY: "life-vlog-tool-dock-order",
-  TOOL_DOCK_DEFAULT_ORDER: ["food", "recipes", "anniversary", "memory", "library", "secret", "thanks", "monster"],
-  TOOL_DOCK_MOBILE_DEFAULT_ORDER: ["anniversary", "library", "thanks"],
+  TOOL_DOCK_DEFAULT_ORDER: ["food", "recipes", "library", "anniversary", "memory", "secret", "thanks", "monster"],
+  TOOL_DOCK_MOBILE_DEFAULT_ORDER: ["anniversary", "thanks", "library"],
   TOOL_DOCK_LABELS: {
     food: { title: "今日吃什么", subtitle: "转盘" },
     recipes: { title: "菜谱", subtitle: "家庭菜谱" },
