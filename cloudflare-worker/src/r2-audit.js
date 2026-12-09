@@ -7,6 +7,7 @@ const REFERENCE_QUERIES = [
   "select note from weekend_plans",
   "select images from wardrobe_items",
   "select cover_image, cover_path, images from secret_items",
+  "select images from library_documents",
   "select payload from trash_items",
 ];
 

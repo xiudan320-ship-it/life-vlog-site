@@ -157,6 +157,7 @@ const tableSeeds = {
   weekend_plans: [{ id: "fixture-weekend", user_id: "fixture-user", title: "Fixture weekend", plan_date: "2030-01-06", done: false, images: [], created_at: "2030-01-01T00:00:00.000Z" }],
   secret_items: [],
   secret_folders: [],
+  library_documents: [],
   photo_favorites: [],
   photo_comments: [{
     id: "fixture-comment",

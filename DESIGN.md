@@ -26,7 +26,6 @@
 ## 按需阅读与验收
 
 - 页面改版、新页面或视觉方案比较优先使用 Figma；局部修复直接改代码即可。具体选择遵循 [AGENTS.md](AGENTS.md) 第 9 条，进入 Figma 任务后再读 [Figma 工作流](docs/FIGMA_WORKFLOW.md) 对应阶段。
-- `ui-ux-pro-max` 是按需咨询的设计参考，不要求每个 UI 任务读取、搜索或生成设计系统。
 - 全局规则：[MASTER.md](design-system/life-vlog/MASTER.md)。
 - 页面改动只读取 `design-system/life-vlog/pages/` 中对应页面规范。
 - UI 改动检查浅色/深色状态、加载/空/错误状态、键盘焦点与弹窗关闭恢复、触控区域、减少动态效果，以及受影响宽度下的遮挡和横向溢出。

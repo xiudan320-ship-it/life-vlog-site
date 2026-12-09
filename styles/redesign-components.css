@@ -811,20 +811,6 @@ body.mobile-dialog-open {
 }
 
 @media (max-width: 920px) {
-  .weekly-review-dialog {
-    width: calc(100% - 18px);
-    height: auto;
-    max-height: calc(100dvh - 18px);
-    margin: auto;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-  .weekly-review-shell { height: auto; padding: 0; }
-  .weekly-review-head h2 { font-size: 34px; }
-  .weekly-review-stats { grid-template-columns: repeat(2, 1fr); }
-  .weekly-review-stats article { min-height: 96px; padding: 18px; }
-  .weekly-review-stream > button { grid-template-columns: 34px minmax(0, 1fr); }
-  .weekly-review-stream time { grid-column: 2; font-size: 11px; }
   .diagnostic-row { grid-template-columns: 30px minmax(0, 1fr); }
   .diagnostic-row > em { grid-column: 2; text-align: left; }
   .achievement-center { padding: 20px 14px; }

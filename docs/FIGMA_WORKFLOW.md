@@ -14,7 +14,7 @@
 | 用户提供确定的 Figma 设计要求实现 | 读取节点设计上下文，直接进入代码实现 | 2、3、6–7 |
 | 只调整开发规则或写规划 | 更新文档与链接，检查一致性和 diff | 无需创建 Figma 文件或运行网站测试 |
 
-Figma 负责可视化设计与评审，项目代码负责运行行为；包含代码实现时由浏览器完成最终验收，纯设计交付验收实际 Figma 设计产物。`ui-ux-pro-max` 只在存在具体设计疑问时查询相应内容，不运行例行全站搜索，也不重新生成整套设计系统。
+Figma 负责可视化设计与评审，项目代码负责运行行为；包含代码实现时由浏览器完成最终验收，纯设计交付验收实际 Figma 设计产物。
 
 ## 2. 范围、设计依据和授权
 
@@ -172,3 +172,8 @@ Figma 负责可视化设计与评审，项目代码负责运行行为；包含�
 - 范围：手机日记首页与心愿页的标题、辅助字重、留白及心情摘要；以现有 CSS 和运行页面为准，桌面布局不改。
 - 已成功读取现有项目文件和 `4:14`、`4:15` 手机节点并检查字体、组件与库；创建本轮可编辑局部稿件时触发 Starter MCP 调用额度限制，未生成新节点，不将旧稿记录为本轮目标。
 - 在已有实现与发布授权下继续局部代码优化，使用确定性内存 fixture 进行 375/390/430px、浅深色、125% 文字和桌面回归；实际部署和验证记录见 CHANGELOG。额度恢复后的设计同步应以本轮发布的代码和截图为依据。
+
+### 个人图书馆（替代本周回顾）
+
+- 页面与总览节点：[图书馆 · Library](https://www.figma.com/design/ujvOxDH3YRNUnYxc5BzqXD?node-id=14-2)；含 [桌面浅色阅读](https://www.figma.com/design/ujvOxDH3YRNUnYxc5BzqXD?node-id=14-4)、[桌面浅色编辑与插图](https://www.figma.com/design/ujvOxDH3YRNUnYxc5BzqXD?node-id=14-112)、[桌面深色阅读](https://www.figma.com/design/ujvOxDH3YRNUnYxc5BzqXD?node-id=14-209)、[手机书架与阅读](https://www.figma.com/design/ujvOxDH3YRNUnYxc5BzqXD?node-id=14-317)。
+- 实现对应：已删除「本周回顾」相关模块、图标与样式，新增 `modules/library-domain.js`、`modules/library-view.js`、`modules/library-controller.js`、`styles/library.css`、`public/assets/tool-icons/library.svg` 及 D1 `library_documents` 个人私有表。

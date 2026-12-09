@@ -6,7 +6,7 @@ import { createDiaryMetadata } from "./diary-metadata.js";
 import { createHouseholdBrandingController } from "./household-branding-controller.js";
 import { createDiaryFeedController } from "./diary-feed-controller.js";
 import { createSocialController } from "./social-controller.js";
-import { createFamilyActivityController } from "./family-activity-controller.js";
+// Library controller is lazy-loaded on first open to keep the shell bundle lean.
 import { createToolDockController } from "./tool-dock-controller.js";
 import { createLayoutSettingsController } from "./layout-settings-controller.js";
 import { createSecretEntryPreferenceController } from "./secret-entry-preference-controller.js";
@@ -33,9 +33,11 @@ export function createShellControllerAssembly({
 }) {
   const {
     diaryRepository,
+    libraryRepository,
     notificationRepository,
     householdRepository,
     photoFavorites,
+    imageService,
     assetController,
   } = services;
   const {
@@ -286,16 +288,30 @@ export function createShellControllerAssembly({
     deletePhotoComment,
   } = socialController;
 
-  const familyActivityController = createFamilyActivityController({
-    elements,
-    state: view(state, ["photos", "recipes", "wishes", "weekendPlans", "gratitudeNotes", "session", "cloudDb"]),
-    diaryRepository,
-    getPhotoLabel,
-    getSortedPhotos: diaryFeedActions.getSortedPhotos,
-    getAuthorName,
-    openPhoto: defer("openPhoto"),
-  });
-  const { loadWeeklyReview, openWeeklyReview } = familyActivityController;
+  let libraryControllerPromise = null;
+  function getLibraryController() {
+    if (!libraryControllerPromise) {
+      libraryControllerPromise = Promise.all([
+        import("./library-controller.js"),
+        import("../styles/library.css"),
+      ]).then(([{ createLibraryController }]) =>
+        createLibraryController({
+          elements,
+          state: view(state, ["session", "cloudDb"]),
+          libraryRepository,
+          imageService,
+          confirmAction: core.confirmAction,
+          showToast: appFeedbackView.showMiniToast,
+        }),
+      );
+    }
+    return libraryControllerPromise;
+  }
+  const libraryController = {
+    loadLibrary: async (...args) => (await getLibraryController()).loadLibrary(...args),
+    openLibrary: async (...args) => (await getLibraryController()).openLibrary(...args),
+  };
+  const { loadLibrary, openLibrary } = libraryController;
 
   const toolDockController = createToolDockController({
     elements,
@@ -395,7 +411,7 @@ export function createShellControllerAssembly({
     ...diaryFeedController,
     isFavoritePhoto,
     ...socialController,
-    ...familyActivityController,
+    ...libraryController,
     ...toolDockController,
     ...layoutSettingsController,
     ...secretEntryPreferenceController,
@@ -413,7 +429,7 @@ export function createShellControllerAssembly({
     householdBrandingController,
     diaryFeedController,
     socialController,
-    familyActivityController,
+    libraryController,
     toolDockController,
     layoutSettingsController,
     secretEntryPreferenceController,

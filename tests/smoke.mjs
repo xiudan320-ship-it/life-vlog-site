@@ -32,7 +32,7 @@ import {
   secretGalleryViewModule,
   accountViewModule,
   photoDialogViewModule,
-  familyActivityViewModule,
+  libraryViewModule,
   cacheManagementViewModule,
   gamificationViewModule,
   accountSyncDomain,
@@ -67,8 +67,8 @@ import {
   socialControllerModule,
   familySettingsController,
   familySettingsControllerModule,
-  familyActivityController,
-  familyActivityControllerModule,
+  libraryController,
+  libraryControllerModule,
   toolDockController,
   toolDockControllerModule,
   layoutSettingsController,
@@ -133,7 +133,7 @@ import {
   secretGalleryView,
   accountView,
   photoDialogView,
-  familyActivityView,
+  libraryView,
   gamificationView,
   secretDomain,
   diaryDomainModule,
@@ -994,18 +994,13 @@ assert.match(
   photoDialogView.renderSecretDialogControls({ favorite: true, tags: ["夜景"] }),
   /已收藏[\s\S]*data-secret-dialog-remove-tag="夜景"/
 );
-assert.match(familyActivityViewModule, /export function buildWeeklyReviewMarkup/);
+assert.match(libraryViewModule, /export function buildLibraryReaderMarkup/);
 assert.match(
-  familyActivityView.buildWeeklyReviewMarkup({
-    summary: "本周很好",
-    photoCount: 2,
-    interactionCount: 3,
-    completedWishCount: 1,
-    weekendCount: 1,
-    activity: [{ type: "日记", title: "散步", userId: "u1", date: "2026-08-23T00:00:00Z", photoId: "p1" }],
-    getAuthorName: () => "成员",
+  libraryView.buildLibraryReaderMarkup({
+    doc: { id: "doc1", title: "测试小说", category: "小说", content: "第一段", updated_at: "2026-08-23T00:00:00Z" },
+    readingHtml: "<p>第一段</p>",
   }),
-  /本周很好[\s\S]*2[\s\S]*3[\s\S]*data-weekly-photo="p1"[\s\S]*散步/
+  /小说[\s\S]*测试小说[\s\S]*第一段/
 );
 assert.match(gamificationViewModule, /export function buildLevelWorkspaceMarkup/);
 assert.equal(

@@ -433,7 +433,7 @@ async function testHomeUiOptimization(browser) {
         viewportWidth: document.documentElement.clientWidth,
       };
     });
-    assert.deepEqual(mobileLayout.tools, ["时间纪念册", "本周回顾", "留言"], `mobile tool order changed: ${JSON.stringify(mobileLayout)}`);
+    assert.deepEqual(mobileLayout.tools, ["时间纪念册", "图书馆", "留言"], `mobile tool order changed: ${JSON.stringify(mobileLayout)}`);
     assert.ok(mobileLayout.toolRects.every(({ width, height }) => width > 0 && height >= 64), `mobile first tools lost their complete card targets: ${JSON.stringify(mobileLayout)}`);
     assert.equal(mobileLayout.menuTriggers, 0, "mobile gallery unexpectedly rendered desktop more-menu triggers");
     assert.equal(mobileLayout.searchDisplay, "grid", `mobile search lost its compact grid: ${JSON.stringify(mobileLayout)}`);
@@ -2073,7 +2073,7 @@ async function testMobileToolDock(browser) {
           return { left: rect.left, right: rect.right, width: rect.width, height: rect.height };
         });
         const styles = dock ? getComputedStyle(dock) : null;
-        const markStyles = Object.fromEntries(["anniversary", "weekly"].map((id) => {
+        const markStyles = Object.fromEntries(["anniversary", "library"].map((id) => {
           const mark = dock?.querySelector(`[data-tool-id="${id}"] .tool-dock-mark`);
           const style = mark ? getComputedStyle(mark) : null;
           return [id, {
@@ -2105,7 +2105,7 @@ async function testMobileToolDock(browser) {
           documentWidth: document.documentElement.scrollWidth,
         };
       });
-      assert.deepEqual(layout.ids.slice(0, 3), ["anniversary", "weekly", "thanks"], `${viewport.width}px mobile tool dock default order changed: ${JSON.stringify(layout)}`);
+      assert.deepEqual(layout.ids.slice(0, 3), ["anniversary", "library", "thanks"], `${viewport.width}px mobile tool dock default order changed: ${JSON.stringify(layout)}`);
       assert.equal(layout.ids.length, 8, `${viewport.width}px mobile tool dock did not keep swipeable entries: ${JSON.stringify(layout)}`);
       assert.equal(layout.ids.at(-1), "monster", `${viewport.width}px game preview is missing from the end of the swipe rail`);
       assert.equal(layout.display, "flex", `${viewport.width}px mobile tool dock is not a horizontal card rail: ${JSON.stringify(layout)}`);
@@ -2117,7 +2117,7 @@ async function testMobileToolDock(browser) {
       assert.ok(layout.initialScrollWidth > layout.initialClientWidth, `${viewport.width}px mobile tool dock has no hidden swipeable entries: ${JSON.stringify(layout)}`);
       assert.ok(layout.scrollLeftAfterProgrammaticMove > 0, `${viewport.width}px mobile tool dock did not move horizontally: ${JSON.stringify(layout)}`);
       assert.equal(layout.firstThreeFullyVisible, true, `${viewport.width}px mobile tool dock does not show three complete cards initially: ${JSON.stringify(layout)}`);
-      assert.deepEqual(layout.markStyles.anniversary, layout.markStyles.weekly, `${viewport.width}px anniversary and weekly tool marks are not visually aligned: ${JSON.stringify(layout)}`);
+      assert.deepEqual(layout.markStyles.anniversary, layout.markStyles.library, `${viewport.width}px anniversary and library tool marks are not visually aligned: ${JSON.stringify(layout)}`);
       assert.ok(layout.rects.every(({ width, height }) => width > 0 && height >= 44), `${viewport.width}px mobile tool dock missed the touch target: ${JSON.stringify(layout)}`);
       assert.ok(layout.dockRect && layout.rects.slice(0, 3).every(({ left, right }) => left >= layout.dockRect.left - 1 && right <= layout.dockRect.right + 1), `${viewport.width}px mobile tool dock initial cards escaped its bounds: ${JSON.stringify(layout)}`);
       assert.ok(layout.documentWidth <= layout.viewportWidth + 1, `${viewport.width}px mobile tool dock caused page overflow: ${JSON.stringify(layout)}`);
@@ -2128,58 +2128,45 @@ async function testMobileToolDock(browser) {
   }
 }
 
-async function testWeeklyReviewVisualAlignment(browser) {
-  const result = await openFixturePage({ viewport: { width: 390, height: 844 } });
+async function testLibraryWorkflowAndAlignment(browser) {
+  const result = await openFixturePage({ viewport: { width: 1280, height: 860 } });
   try {
     const page = result.page;
     await page.waitForFunction(() => {
-      const button = document.querySelector("#weeklyReviewOpen");
+      const button = document.querySelector("#libraryOpen");
       return button && !button.hidden && getComputedStyle(button).display !== "none";
     }, null, { timeout: 10000 });
-    await page.click("#weeklyReviewOpen");
-    await page.waitForFunction(
-      () => document.querySelectorAll("#weeklyReviewContent .weekly-review-stats article").length === 4,
-      null,
-      { timeout: 10000 },
-    );
-    const styles = await page.evaluate(() => {
-      const read = (elementOrSelector) => {
-        const element = typeof elementOrSelector === "string"
-          ? document.querySelector(elementOrSelector)
-          : elementOrSelector;
-        const style = getComputedStyle(element);
-        return {
-          border: style.border,
-          borderRadius: style.borderRadius,
-          background: style.backgroundColor,
-          boxShadow: style.boxShadow,
-          padding: style.padding,
-        };
-      };
-      const referenceHolder = document.createElement("div");
-      referenceHolder.innerHTML = '<i></i><article class="anniversary-card"></article>';
-      document.body.append(referenceHolder);
-      const anniversaryCard = read(referenceHolder.querySelector(".anniversary-card"));
-      referenceHolder.remove();
-      return {
-        weeklyDialog: read("#weeklyReviewDialog"),
-        anniversaryDialog: read("#anniversaryDialog"),
-        weeklyHead: read("#weeklyReviewDialog .weekly-review-head"),
-        anniversaryHead: read("#anniversaryDialog .anniversary-dialog-head"),
-        weeklyIntro: read("#weeklyReviewContent .weekly-review-intro"),
-        weeklyStat: read("#weeklyReviewContent .weekly-review-stats article"),
-        anniversaryCard,
-      };
+    await page.click("#libraryOpen");
+    await page.waitForFunction(() => document.querySelector("#libraryDialog")?.open === true, null, { timeout: 10000 });
+    await page.click("#libraryNewButton");
+    await page.waitForSelector("#libraryTitleInput", { timeout: 10000 });
+    await page.fill("#libraryTitleInput", "秋日京都随笔");
+    await page.selectOption("#libraryCategorySelect", "小说");
+    await page.fill("#libraryContentInput", "清晨从哲学之道往南走。\n\n午后沿着鸭川折返。");
+    const tinyPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+    await page.setInputFiles("#libraryImageFileInput", {
+      name: "scene.png",
+      mimeType: "image/png",
+      buffer: tinyPng,
     });
-    assert.deepEqual(styles.weeklyDialog, styles.anniversaryDialog, `weekly review dialog shell is not aligned: ${JSON.stringify(styles)}`);
-    assert.deepEqual(styles.weeklyHead, styles.anniversaryHead, `weekly review dialog header is not aligned: ${JSON.stringify(styles)}`);
-    const { padding: weeklyPadding, ...weeklySurface } = styles.weeklyStat;
-    const { padding: anniversaryPadding, ...anniversarySurface } = styles.anniversaryCard;
-    assert.deepEqual(weeklySurface, anniversarySurface, `weekly review and time album card surfaces are not aligned: ${JSON.stringify(styles)}`);
-    assert.ok(parseFloat(weeklyPadding) >= 10 && parseFloat(anniversaryPadding) >= 10, "tool cards lost their content padding");
-    assert.equal(styles.weeklyIntro.border, styles.anniversaryCard.border, `weekly review intro border is inconsistent: ${JSON.stringify(styles)}`);
-    assert.equal(styles.weeklyIntro.borderRadius, styles.anniversaryCard.borderRadius, `weekly review intro radius is inconsistent: ${JSON.stringify(styles)}`);
-    assert.match(styles.weeklyStat.borderRadius, /8px/, `weekly review stat cards lost the shared radius: ${JSON.stringify(styles)}`);
+    await page.waitForSelector("[data-library-image-caption='0']", { timeout: 10000 });
+    await page.fill("[data-library-image-caption='0']", "窗台黑猫与午后绿意");
+    await page.click("[data-library-image-layout='0'][data-layout='compact']");
+    await page.click("[data-library-action='save']");
+    await page.waitForSelector(".library-article .library-figure-compact figcaption", { timeout: 10000 });
+    const rendered = await page.evaluate(() => ({
+      title: document.querySelector(".library-article-title")?.textContent?.trim() || "",
+      caption: document.querySelector(".library-article .library-figure-compact figcaption")?.textContent?.trim() || "",
+      hasImg: Boolean(document.querySelector(".library-article .library-figure-compact img")?.getAttribute("src")),
+      shelfCount: document.querySelectorAll("#libraryShelfList .library-doc-card").length,
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    }));
+    assert.equal(rendered.title, "秋日京都随笔");
+    assert.equal(rendered.caption, "窗台黑猫与午后绿意");
+    assert.equal(rendered.hasImg, true);
+    assert.equal(rendered.shelfCount, 1);
+    assert.equal(rendered.overflow, false);
+    assert.deepEqual(result.errors, [], `library workflow errors: ${result.errors.join(" | ")}`);
   } finally {
     await closeFixturePage(result);
   }
@@ -2264,7 +2251,7 @@ try {
   await testDesktopCommentPreview();
   await testMobileDeepCommentLayout(browser);
   await testMobileToolDock(browser);
-  await testWeeklyReviewVisualAlignment(browser);
+  await testLibraryWorkflowAndAlignment(browser);
   await testThanksDialogVisualAlignment(browser);
   await testFixtureSecretCrud(browser);
   console.log("C performance and interaction boundaries passed: lazy features, weekend forms, deletion focus, and deep mobile comment layout.");

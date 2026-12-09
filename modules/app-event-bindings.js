@@ -30,7 +30,7 @@ export function bindAppEvents({
     finishToolDockPointer,
     exitToolDockTouchSort,
   } = controllers.toolDock;
-  const { openWeeklyReview } = controllers.familyActivity;
+  const { openLibrary } = controllers.library;
   const { toggleTheme } = controllers.profilePreferences;
   const {
     appendDigit: appendSecretPinDigit,
@@ -171,10 +171,10 @@ export function bindAppEvents({
     setAnniversaryFormExpanded(false);
   });
   els.memoryButton.addEventListener("click", openRandomMemory);
-  els.weeklyReviewOpen?.addEventListener("click", openWeeklyReview);
-  els.weeklyReviewClose?.addEventListener("click", () => els.weeklyReviewDialog.close());
-  els.weeklyReviewDialog?.addEventListener("click", (event) => {
-    if (event.target === els.weeklyReviewDialog) els.weeklyReviewDialog.close();
+  els.libraryOpen?.addEventListener("click", openLibrary);
+  els.libraryClose?.addEventListener("click", () => els.libraryDialog.close());
+  els.libraryDialog?.addEventListener("click", (event) => {
+    if (event.target === els.libraryDialog) els.libraryDialog.close();
   });
     els.secretOpen?.addEventListener("click", () => {
       void switchPage("secret", { restoreScroll: false, focusHeading: false }).then((opened) => {

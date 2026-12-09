@@ -1885,7 +1885,7 @@ async function handleD1Export(request, env, user) {
   const familyIds = await getFamilyIds(env, user.id);
   const userPlaceholders = familyUserIds.map(() => "?").join(",");
   const familyPlaceholders = familyIds.map(() => "?").join(",");
-  const [families, members, invitations, profiles, photos, moodDiaries, favorites, comments, recipes, wishes, shoppingItems, weekends, wardrobeLocations, wardrobeItems, wardrobeWearLogs, anniversaries, thanks, notifications, secrets] =
+  const [families, members, invitations, profiles, photos, moodDiaries, favorites, comments, recipes, wishes, shoppingItems, weekends, wardrobeLocations, wardrobeItems, wardrobeWearLogs, anniversaries, thanks, notifications, secrets, libraryDocs] =
     await Promise.all([
       familyIds.length
         ? env.DB.prepare(`select * from families where id in (${familyPlaceholders})`)
@@ -1931,6 +1931,9 @@ async function handleD1Export(request, env, user) {
       env.DB.prepare("select * from secret_items where user_id=? order by is_pinned desc, sort_order asc, created_at desc")
         .bind(user.id)
         .all(),
+      env.DB.prepare("select * from library_documents where user_id=? order by is_pinned desc, updated_at desc")
+        .bind(user.id)
+        .all(),
     ]);
   return jsonResponse(request, env, {
     families: families.results || [],
@@ -1952,6 +1955,7 @@ async function handleD1Export(request, env, user) {
     gratitude_notes: thanks.results || [],
     notifications: notifications.results || [],
     secret_items: (secrets.results || []).map((row) => denormalizeRow("secret_items", row)),
+    library_documents: (libraryDocs.results || []).map((row) => denormalizeRow("library_documents", row)),
   });
 }
 
@@ -2000,6 +2004,7 @@ const BACKUP_TABLES = [
   "notifications",
   "secret_items",
   "secret_folders",
+  "library_documents",
   "trash_items",
 ];
 const BACKUP_RETENTION_DAYS = 7;

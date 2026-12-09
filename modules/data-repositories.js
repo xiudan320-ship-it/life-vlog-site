@@ -163,6 +163,26 @@ export function createSecretRepository({ getDatabase, getSession }) {
   };
 }
 
+export function createLibraryRepository({ getDatabase, getSession }) {
+  return {
+    async listDocuments() {
+      return requireDatabase(getDatabase)
+        .from("library_documents")
+        .select("*")
+        .order("updated_at", { ascending: false });
+    },
+    async saveDocument(record) {
+      return requireDatabase(getDatabase).from("library_documents").upsert(record);
+    },
+    async removeDocument(id) {
+      const userId = getSession?.()?.user?.id;
+      let query = requireDatabase(getDatabase).from("library_documents").delete().eq("id", id);
+      if (userId) query = query.eq("user_id", userId);
+      return query;
+    },
+  };
+}
+
 export function createNotificationRepository({ getDatabase }) {
   return {
     async list(limit = 50) {

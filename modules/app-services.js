@@ -2,6 +2,7 @@ import { createAssetController } from "./asset-controller.js";
 import { createCloudflareBackend } from "./cloudflare-client.js";
 import {
   createDiaryRepository,
+  createLibraryRepository,
   createNotificationRepository,
   createSecretRepository,
   createWardrobeRepository,
@@ -55,6 +56,10 @@ export function createAppServices({
     getDatabase: state.getDatabase,
     getSession: state.getSession,
   });
+  const libraryRepository = createLibraryRepository({
+    getDatabase: state.getDatabase,
+    getSession: state.getSession,
+  });
   const secretDataService = createSecretDataService({
     repository: secretRepository,
     getDatabase: state.getDatabase,
@@ -94,6 +99,7 @@ export function createAppServices({
     diaryUploadQueue,
     diaryRepository,
     secretRepository,
+    libraryRepository,
     secretDataService,
     notificationRepository,
     householdRepository,

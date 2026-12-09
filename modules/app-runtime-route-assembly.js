@@ -102,7 +102,7 @@ export function createRuntimeRouteEntry({
   });
   const controllers = {
     toolDock: shell.toolDockController,
-    familyActivity: shell.familyActivityController,
+    library: shell.libraryController,
     profilePreferences: account.profilePreferencesController,
     secretPin: account.secretPinController,
     photoViewer: media.photoViewerController,

@@ -94,8 +94,8 @@ export const photoDialogViewModule = await readFile(
   new URL("../modules/photo-dialog-view.js", import.meta.url),
   "utf8"
 );
-export const familyActivityViewModule = await readFile(
-  new URL("../modules/family-activity-view.js", import.meta.url),
+export const libraryViewModule = await readFile(
+  new URL("../modules/library-view.js", import.meta.url),
   "utf8"
 );
 export const cacheManagementViewModule = await readFile(
@@ -139,8 +139,8 @@ export const socialController = await import(new URL("../modules/social-controll
 export const socialControllerModule = await readFile(new URL("../modules/social-controller.js", import.meta.url), "utf8");
 export const familySettingsController = await import(new URL("../modules/family-settings-controller.js", import.meta.url));
 export const familySettingsControllerModule = await readFile(new URL("../modules/family-settings-controller.js", import.meta.url), "utf8");
-export const familyActivityController = await import(new URL("../modules/family-activity-controller.js", import.meta.url));
-export const familyActivityControllerModule = await readFile(new URL("../modules/family-activity-controller.js", import.meta.url), "utf8");
+export const libraryController = await import(new URL("../modules/library-controller.js", import.meta.url));
+export const libraryControllerModule = await readFile(new URL("../modules/library-controller.js", import.meta.url), "utf8");
 export const toolDockController = await import(new URL("../modules/tool-dock-controller.js", import.meta.url));
 export const toolDockControllerModule = await readFile(new URL("../modules/tool-dock-controller.js", import.meta.url), "utf8");
 export const layoutSettingsController = await import(new URL("../modules/layout-settings-controller.js", import.meta.url));
@@ -243,7 +243,7 @@ export const applicationSource = [
   diaryFeedControllerModule,
   socialControllerModule,
   familySettingsControllerModule,
-  familyActivityControllerModule,
+  libraryControllerModule,
   toolDockControllerModule,
   layoutSettingsControllerModule,
   appEventBindingsModule,
@@ -316,7 +316,7 @@ export const mediaGestureDomain = await import(new URL("../modules/media-gesture
 export const secretGalleryView = await import(new URL("../modules/secret-gallery-view.js", import.meta.url));
 export const accountView = await import(new URL("../modules/account-view.js", import.meta.url));
 export const photoDialogView = await import(new URL("../modules/photo-dialog-view.js", import.meta.url));
-export const familyActivityView = await import(new URL("../modules/family-activity-view.js", import.meta.url));
+export const libraryView = await import(new URL("../modules/library-view.js", import.meta.url));
 export const gamificationView = await import(new URL("../modules/gamification-view.js", import.meta.url));
 export const secretDomain = await import(new URL("../modules/secret-domain.js", import.meta.url));
 export const diaryDomainModule = await readFile(

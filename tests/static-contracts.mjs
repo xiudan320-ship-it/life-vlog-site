@@ -32,7 +32,7 @@ const [settingsShellController, settingsShellView, settingsSearchDomain] = await
 ]);
 const diaryFeedController = await read("modules/diary-feed-controller.js");
 const vlogMode = await read("modules/vlog-mode.js");
-const familyActivityController = await read("modules/family-activity-controller.js");
+const libraryController = await read("modules/library-controller.js");
 const appRuntimeConfig = await read("modules/app-runtime-config.js");
 const [primaryNavigationDomain, primaryNavigationView, primaryNavigationController, pushController] = await Promise.all([
   read("modules/primary-navigation-domain.js"),
@@ -53,7 +53,7 @@ const toolIconMap = {
   recipes: "recipe.svg",
   anniversary: "time-album.svg",
   memory: "random-memory.svg",
-  weekly: "weekly-review.svg",
+  library: "library.svg",
   secret: "secret-vault.svg",
   thanks: "message.svg",
   monster: "monster.svg",
@@ -89,7 +89,7 @@ assert.equal(await access(join(root, "manifest.webmanifest")).then(() => true, (
 assert.doesNotMatch(html, /[◐⚙♢⛶⌗⇩↻]/);
 assert.doesNotMatch(html, />[♥♡📌＋⌕⌂]</);
 assert.doesNotMatch(html, /家庭足迹|data-tool-id="timeline"/);
-assert.match(appRuntimeConfig, /TOOL_DOCK_MOBILE_DEFAULT_ORDER: \["anniversary", "weekly", "thanks"\]/);
+assert.match(appRuntimeConfig, /TOOL_DOCK_MOBILE_DEFAULT_ORDER: \["anniversary", "library", "thanks"\]/);
 const toolDockMarkup = html.match(/<section class="tool-dock"[\s\S]*?<\/section>/)?.[0] || "";
 assert.ok(toolDockMarkup, "tool dock markup is missing");
 assert.doesNotMatch(toolDockMarkup, /<svg\b/);
@@ -99,8 +99,9 @@ assert.doesNotMatch(routeLoader, /thanks-route/);
 for (const [toolId, iconFile] of Object.entries(toolIconMap)) {
   assert.match(toolDockMarkup, new RegExp(`data-tool-id="${toolId}"[\\s\\S]*?src="/assets/tool-icons/${iconFile}"`), `${toolId} tool icon mapping is missing`);
 }
-assert.match(familyActivityController, /loadWeeklyReview/);
-assert.doesNotMatch(familyActivityController, /FamilyTimeline|familyTimeline|家庭足迹|data-family-timeline/);
+assert.match(libraryController, /openLibrary/);
+assert.doesNotMatch(html, /weeklyReviewDialog|weeklyReviewOpen|本周回顾/);
+assert.equal(await access(join(root, "public", "assets", "tool-icons", "weekly-review.svg")).then(() => true, () => false), false);
 assert.doesNotMatch(appRuntimeConfig, /timeline/);
 assert.doesNotMatch(appRuntimeController, /ensureFamilyTimelineUi|renderFamilyTimeline|getFamilyTimelineEntries/);
 assert.doesNotMatch(appRuntimeStartup, /ensureFamilyTimelineUi/);

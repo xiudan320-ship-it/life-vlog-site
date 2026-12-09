@@ -154,13 +154,13 @@
             <small>抽一篇家庭日记</small>
           </span>
         </button>
-        <button class="tool-dock-button weekly-review-button" id="weeklyReviewOpen" type="button" data-tool-id="weekly" hidden>
-          <span class="tool-dock-mark weekly-review-mark" aria-hidden="true">
-            <img class="tool-dock-icon" src="/assets/tool-icons/weekly-review.svg" alt="" aria-hidden="true" width="120" height="120" decoding="async" />
+        <button class="tool-dock-button library-tool-button" id="libraryOpen" type="button" data-tool-id="library" aria-haspopup="dialog" aria-controls="libraryDialog" hidden>
+          <span class="tool-dock-mark library-mark" aria-hidden="true">
+            <img class="tool-dock-icon" src="/assets/tool-icons/library.svg" alt="" aria-hidden="true" width="120" height="120" decoding="async" />
           </span>
           <span>
-            <strong>本周回顾</strong>
-            <small>共同生活周报</small>
+            <strong>图书馆</strong>
+            <small>私密文档与图文</small>
           </span>
         </button>
         <button class="tool-dock-button secret-button" id="secretOpen" type="button" data-tool-id="secret" hidden>
@@ -226,20 +226,42 @@
       <aside class="anniversary-section" id="anniversarySection" hidden>
       </aside>
 
-        <dialog class="anniversary-dialog weekly-review-dialog" id="weeklyReviewDialog">
-          <div class="weekly-review-shell">
-            <header class="anniversary-dialog-head weekly-review-head">
-              <div>
-                <p class="kicker">Together, This Week</p>
-                <h2>我们的这一周</h2>
-                <p id="weeklyReviewRange"></p>
+        <dialog class="anniversary-dialog library-dialog" id="libraryDialog" aria-labelledby="libraryDialogTitle">
+          <div class="library-shell" id="libraryShell">
+            <header class="anniversary-dialog-head library-head">
+              <div class="library-head-title-wrap">
+                <div class="library-head-title-row">
+                  <h2 id="libraryDialogTitle">个人图书馆</h2>
+                  <span class="library-private-badge">仅自己可见</span>
+                </div>
+                <p class="library-head-subtitle" id="librarySubtitle">粘贴文字、上传文档与段落插图</p>
               </div>
-              <button class="anniversary-close" id="weeklyReviewClose" type="button" aria-label="关闭本周回顾">×</button>
+              <div class="library-head-actions">
+                <button class="library-btn" id="libraryUploadButton" type="button">上传 .md / .txt</button>
+                <button class="library-btn library-btn-primary" id="libraryNewButton" type="button">+ 新建文章</button>
+                <button class="anniversary-close" id="libraryClose" type="button" aria-label="关闭图书馆">×</button>
+              </div>
             </header>
-            <div class="anniversary-dialog-body weekly-review-dialog-body">
-              <div class="weekly-review-loading" id="weeklyReviewLoading" hidden><i></i><span>正在整理这一周…</span></div>
-              <div class="weekly-review-content" id="weeklyReviewContent"></div>
-              <p class="status-line" id="weeklyReviewStatus"></p>
+            <div class="library-body">
+              <aside class="library-sidebar" aria-label="文章书架">
+                <input class="library-search-input" id="librarySearch" type="search" placeholder="搜索标题或正文关键词…" aria-label="搜索图书馆文章" />
+                <div class="library-categories" id="libraryCategories" role="group" aria-label="文章分类"></div>
+                <div class="library-loading" id="libraryLoading" hidden>正在整理书架…</div>
+                <div class="library-shelf-list" id="libraryShelfList"></div>
+              </aside>
+              <section class="library-main" id="libraryMain" aria-label="阅读与编辑区"></section>
+            </div>
+            <div class="library-footer-status">
+              <p class="status-line" id="libraryStatus" role="status" aria-live="polite"></p>
+            </div>
+            <input class="native-file-input" id="libraryDocFileInput" type="file" accept=".md,.markdown,.txt,.html,.htm,text/plain,text/markdown,text/html" />
+            <input class="native-file-input" id="libraryImageFileInput" type="file" accept="image/*" />
+            <div class="library-lightbox" id="libraryLightbox" hidden role="dialog" aria-modal="true" aria-label="查看大图">
+              <button class="library-lightbox-close" id="libraryLightboxClose" type="button" aria-label="关闭大图">×</button>
+              <div class="library-lightbox-inner">
+                <img id="libraryLightboxImage" alt="" />
+                <p class="library-lightbox-caption" id="libraryLightboxCaption" hidden></p>
+              </div>
             </div>
           </div>
         </dialog>

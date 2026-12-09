@@ -63,7 +63,8 @@ export function createAppSessionController({
     els.anniversarySection.hidden = !signedIn;
     els.anniversaryOpen.hidden = !signedIn;
     els.memoryButton.hidden = !signedIn;
-    if (els.weeklyReviewOpen) els.weeklyReviewOpen.hidden = !signedIn;
+    if (els.libraryOpen) els.libraryOpen.hidden = !signedIn;
+    if (!signedIn && els.libraryDialog?.open) els.libraryDialog.close();
     if (els.secretOpen) els.secretOpen.hidden = !signedIn;
     if (!signedIn) actions.closeThanksDialog?.();
     if (els.thanksOpen) els.thanksOpen.hidden = !signedIn;

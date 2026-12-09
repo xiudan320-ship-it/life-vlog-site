@@ -50,7 +50,7 @@
 | 页面切换、返回行为 | `modules/app-navigation-controller.js` | `modules/app-event-bindings.js`, `modules/app-route-domain.js` |
 | 顶部分页启用、排序、最多 5 个入口、VLOG mode 与用户/设备偏好 | `modules/primary-navigation-controller.js`, `modules/primary-navigation-domain.js` | `modules/primary-navigation-view.js`, `modules/preferences-store.js`, `modules/app-navigation-controller.js` |
 | 首页生活小工具入口、排序与统一图标 | `modules/tool-dock-controller.js` | `index.html`, `styles/redesign-foundation.css`, `public/assets/tool-icons/*.svg` |
-| 本周回顾 | `modules/family-activity-controller.js` | `modules/family-activity-view.js`, `modules/data-repositories.js` |
+| 个人图书馆（文档上传、在线编辑与段落插图） | `modules/library-controller.js` | `modules/library-domain.js`, `modules/library-view.js`, `styles/library.css`, `modules/data-repositories.js`；个人私有权限（D1 `library_documents`），支持直接粘贴文本、上传 `.md`/`.txt`/`.html`、光标处或剪贴板插图及标准宽图/适中居中排版 |
 | 感谢留言板、颜色/发布/编辑/删除和统一 dialog | `modules/gratitude-controller.js` | `modules/gratitude-view.js`, `modules/app-event-bindings.js`, `modules/social-controller.js`, `modules/push-controller.js` |
 | 登录、注册、邮箱与密码 | `modules/auth-controller.js`, `modules/auth-view.js` | `modules/app-session-controller.js`, `modules/settings-event-bindings.js` |
 | 顶部等级 / 经验面板点击无响应 | `modules/gamification-controller.js` | `modules/app-event-bindings.js` |
