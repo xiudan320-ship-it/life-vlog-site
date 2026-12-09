@@ -42,6 +42,7 @@
 - 预览与正式站：Preview `https://codex-preview.life-vlog-site.pages.dev` 与 Production `https://5dde538b.life-vlog-site.pages.dev`（`https://life-vlog-site.pages.dev`）均通过 Axe 与确定性 fixture release smoke。
 - Worker：`life-vlog-r2-upload` 版本 `7cccf36a-f165-4e7a-b80f-936d29124003`，在线 CORS 门禁通过。
 - 后续增量发布：`main` `a382a4bac7ce394ba92c1c7ca1fb866ab172326f`（章节目录与第 3 位排序）；Preview `https://261077ad.life-vlog-site.pages.dev` 与 Production `https://1097e4b4.life-vlog-site.pages.dev`（entry `index-Be-Wz205.js`，`fbb6b632...`，`sw.js` `8c661144...`）均通过 Axe 与确定性 fixture release smoke。
+- 体验重构发布：`main` `b4d72de`（全屏 `100vw × 100dvh` 整页小说工作台、移除分类选择、防抖自动云端存档、插入/修改图片原地保留滚动位置不跳动）；Preview `https://93677b5a.life-vlog-site.pages.dev` 与 Production `https://80214b32.life-vlog-site.pages.dev`（entry `index-CS2gpffS.js`，`1c00b805...`，`sw.js` `97b70204...`）均通过 Axe 与确定性 fixture release smoke。
 - 构建指纹：entry `index-Cl6fDGHM.js`（`a647699ebdfeb78bc1effd69127f2de918d28271af152748b3e3c032c26aa0c8`）、`sw.js`（`58789ae784b7ddb9c725f571ef339bd4b26d2ef73cf5adcb2f6e5bd624045ef1`）、Workbox 预缓存 42 项。
 
 
