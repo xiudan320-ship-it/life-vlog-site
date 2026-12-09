@@ -223,6 +223,23 @@
   gap: 10px;
 }
 
+.library-book-cover.is-photo {
+  padding: 0;
+}
+
+.library-book-cover.is-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.library-recent-row.is-active {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-radius: 10px;
+  padding-inline: 8px;
+}
+
 body.theme-dark .library-book-cover {
   background: #232825;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);

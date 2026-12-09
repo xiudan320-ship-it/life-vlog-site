@@ -369,6 +369,12 @@ export function buildMarkdownExport(doc = {}) {
   return `# ${title}\n\n${body}\n`;
 }
 
+export function getLibraryCoverImage(doc = {}) {
+  const list = Array.isArray(doc?.images) ? doc.images : [];
+  const cover = list.find((item) => item?.role === "cover" && isSafeImageUrl(item?.url));
+  return cover ? { url: String(cover.url).trim(), path: String(cover.path || "").trim() } : null;
+}
+
 export function normalizeStoredImages(images = [], content = "") {
   const list = Array.isArray(images) ? images : [];
   const usedUrls = new Set(extractInlineImages(content).map((item) => item.url));
@@ -377,9 +383,12 @@ export function normalizeStoredImages(images = [], content = "") {
   for (const item of list) {
     const url = String(item?.url || "").trim();
     const path = String(item?.path || "").trim();
-    if (!url || !usedUrls.has(url) || seen.has(url)) continue;
-    seen.add(url);
-    deduped.push({ url, path });
+    const isCover = item?.role === "cover";
+    if (!url || (!isCover && !usedUrls.has(url))) continue;
+    const dedupeKey = isCover ? `cover:${url}` : url;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    deduped.push(isCover ? { url, path, role: "cover" } : { url, path });
   }
   return deduped;
 }

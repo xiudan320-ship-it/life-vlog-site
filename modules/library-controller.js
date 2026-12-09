@@ -520,6 +520,76 @@ export function createLibraryController({
     renderMainPane();
   }
 
+  async function uploadBookCover(file) {
+    if (!file || isUploadingImage || !state.session?.user?.id) return;
+    const coverBtn = els.libraryMain?.querySelector("#libraryUploadCoverBtn");
+    isUploadingImage = true;
+    if (coverBtn) {
+      coverBtn.disabled = true;
+      coverBtn.textContent = "上传中…";
+    }
+    setStatus("正在上传封面…");
+
+    try {
+      const compressed = await imageService.compressImage(file, {
+        maxSide: 960,
+        targetBytes: 420 * 1024,
+        jpeg: 0.85,
+        minJpeg: 0.65,
+      });
+      const safeName = (file.name || "library-cover").replace(/\.[^.]+$/, "");
+      const uploaded = await imageService.uploadToR2(compressed.blob, safeName, "library");
+      const imageUrl = uploaded?.url;
+      const imagePath = uploaded?.key ? `r2:${uploaded.key}` : "";
+      if (!imageUrl) throw new Error("封面上传后未返回可用地址。");
+
+      const nextCover = { url: imageUrl, path: imagePath, role: "cover" };
+
+      if (mode === "edit" && draft) {
+        draft.images = [
+          nextCover,
+          ...(Array.isArray(draft.images) ? draft.images.filter((item) => item?.role !== "cover") : []),
+        ];
+        scheduleAutoSave({ immediate: true });
+        setStatus("封面已更新并自动存档。");
+        showToast?.("封面已更新");
+        return;
+      }
+
+      const activeDoc = getActiveDocument();
+      if (!activeDoc) return;
+      const oldCoverPaths = (Array.isArray(activeDoc.images) ? activeDoc.images : [])
+        .filter((item) => item?.role === "cover" && item?.path)
+        .map((item) => item.path);
+      const nextImages = [
+        nextCover,
+        ...(Array.isArray(activeDoc.images) ? activeDoc.images.filter((item) => item?.role !== "cover") : []),
+      ];
+      const updated = {
+        ...activeDoc,
+        images: nextImages,
+        updated_at: new Date().toISOString(),
+      };
+      const { error } = await libraryRepository.saveDocument(updated);
+      if (error) throw error;
+      loadVersion += 1;
+      await Promise.allSettled(oldCoverPaths.map((path) => imageService.deleteR2Object(path)));
+      documents = documents.map((item) => (item.id === updated.id ? updated : item));
+      renderShelf();
+      setStatus("封面已更新。");
+      showToast?.("封面已更新");
+    } catch (error) {
+      setStatus(`封面上传失败：${error.message}`, true);
+    } finally {
+      isUploadingImage = false;
+      const nextBtn = els.libraryMain?.querySelector("#libraryUploadCoverBtn");
+      if (nextBtn) {
+        nextBtn.disabled = false;
+        nextBtn.textContent = "封面";
+      }
+    }
+  }
+
   async function uploadAndInsertImage(file) {
     if (!draft || !file || isUploadingImage) return;
     const textarea = els.libraryMain?.querySelector("#libraryContentInput");
@@ -907,6 +977,12 @@ export function createLibraryController({
       if (file) void uploadAndInsertImage(file);
     });
 
+    els.libraryCoverFileInput?.addEventListener("change", () => {
+      const file = els.libraryCoverFileInput.files?.[0];
+      els.libraryCoverFileInput.value = "";
+      if (file) void uploadBookCover(file);
+    });
+
     els.libraryMain?.addEventListener("click", (event) => {
       if (event.target.id === "libraryTocBackdrop") {
         tocSheetOpen = false;
@@ -963,6 +1039,7 @@ export function createLibraryController({
         else if (action === "export") exportActiveMarkdown();
         else if (action === "delete") void deleteActiveDocument();
         else if (action === "insert-image") els.libraryImageFileInput?.click();
+        else if (action === "upload-cover") els.libraryCoverFileInput?.click();
         else if (action === "back-shelf") {
           mobileView = "shelf";
           mobileChromeOpen = false;
