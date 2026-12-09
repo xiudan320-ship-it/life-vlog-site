@@ -7,7 +7,6 @@
 
 ### Added
 
-- 新增「个人图书馆」工具入口与宽屏阅读/编辑弹窗（仅自己可见），支持直接粘贴文本、上传 `.md`/`.txt`/`.html` 文档、桌面分栏实时预览与手机编辑/预览切换、在光标处或通过剪贴板插入图片上传至 R2、调整图注及标准宽图/适中居中排版、导出 `.md` 与点击放大查看，并新增 D1 `library_documents` 私有表与 R2 引用审计支持。
 - 日记卡片支持同篇多图横向预览轨道、触摸滑动保护和“查看全部 N 张”入口；媒体失败仍可单项重试并保留原索引。
 - 日记发布表单改为媒体优先、文字居中、发布选项折叠的紧凑结构，增加草稿清空确认、队列状态与上传中心入口。
 
@@ -23,11 +22,25 @@
 - 设置搜索按管理员能力过滤 R2 统计；Service Worker 检查增加超时恢复，PWA 安装事件支持先于设置 DOM 到达，子窗口返回恢复触发项焦点和滚动位置。
 - 设置可靠性回归补齐合成账号下的外观持久化、账户/家庭动作、备份/回收站、诊断和上传队列实际结果检查；真实账户、邮件、通知、设备安装和云端 destructive path 仍明确隔离。
 
+### Fixed
+
+## 2026-12-09
+
+### Added
+
+- 新增「个人图书馆」工具入口与宽屏阅读/编辑弹窗（仅自己可见），支持直接粘贴文本、上传 `.md`/`.txt`/`.html` 文档、桌面分栏实时预览与手机编辑/预览切换、在光标处或通过剪贴板插入图片上传至 R2、调整图注及标准宽图/适中居中排版、导出 `.md` 与点击放大查看，并新增 D1 `library_documents` 私有表与 R2 引用审计支持。
+
 ### Removed
 
 - 删除「本周回顾」入口、弹窗、`modules/family-activity-controller.js`、`modules/family-activity-view.js` 与 `weekly-review.svg`，原工具栏位置替换为「个人图书馆」。
 
-### Fixed
+### Release
+
+- 发布提交：`main` `b41e7d23d41941aa1dc53b2a7fb6f29c75ef4dd4`（含 `c654e9b` 个人图书馆与 `b41e7d2` 竞态修复）。
+- 远端 D1：`life-vlog-db` 执行显式 DDL 创建 `library_documents` 表与 `library_documents_user_updated_idx` 索引成功。
+- 预览与正式站：Preview `https://codex-preview.life-vlog-site.pages.dev` 与 Production `https://5dde538b.life-vlog-site.pages.dev`（`https://life-vlog-site.pages.dev`）均通过 Axe 与确定性 fixture release smoke。
+- Worker：`life-vlog-r2-upload` 版本 `7cccf36a-f165-4e7a-b80f-936d29124003`，在线 CORS 门禁通过。
+- 构建指纹：entry `index-Cl6fDGHM.js`（`a647699ebdfeb78bc1effd69127f2de918d28271af152748b3e3c032c26aa0c8`）、`sw.js`（`58789ae784b7ddb9c725f571ef339bd4b26d2ef73cf5adcb2f6e5bd624045ef1`）、Workbox 预缓存 42 项。
 
 
 
