@@ -166,6 +166,9 @@ export function renderPhotoCommentThread({ elements: els, state, getAuthorName, 
   }
   els.photoCommentsList.innerHTML = comments.map((comment) => {
     const isAuthor = comment.authorId === state.activeDialogPhoto?.user_id;
+    const replyPrefix = comment.replyTargetId
+      ? `<span class="reply-target">回复 <span class="reply-target-name">${escapeHtml(comment.replyTargetName)}</span>：</span>`
+      : "";
     return `
       <article class="photo-comment${comment.replyTargetId ? " is-reply" : ""}" data-comment-id="${escapeHtml(comment.id)}">
         ${renderAvatarMarkup(comment.authorId)}
@@ -176,12 +179,13 @@ export function renderPhotoCommentThread({ elements: els, state, getAuthorName, 
               ${isAuthor ? `<small class="photo-comment-author-badge">作者</small>` : ""}
             </span>
           </header>
-          ${comment.replyTargetId ? `<small class="reply-target">↳ 回复 ${escapeHtml(comment.replyTargetName)}</small>` : ""}
-          <p>${escapeHtml(comment.body)}</p>
-          <time>${formatCommentTime(comment.createdAt)}</time>
-          <div class="photo-comment-actions">
-            <button type="button" data-reply-comment="${escapeHtml(comment.id)}">回复</button>
-            ${comment.authorId === state.session?.user?.id ? `<button type="button" data-delete-comment="${escapeHtml(comment.id)}">删除</button>` : ""}
+          <p>${replyPrefix}${escapeHtml(comment.body)}</p>
+          <div class="photo-comment-foot">
+            <time>${formatCommentTime(comment.createdAt)}</time>
+            <div class="photo-comment-actions">
+              <button type="button" data-reply-comment="${escapeHtml(comment.id)}">回复</button>
+              ${comment.authorId === state.session?.user?.id ? `<button type="button" data-delete-comment="${escapeHtml(comment.id)}">删除</button>` : ""}
+            </div>
           </div>
         </div>
       </article>

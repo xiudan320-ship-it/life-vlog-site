@@ -52,7 +52,7 @@ export function createMoodEntryOverlayView({ elements = {}, moodMeta, moodTypes,
     const documentTarget = elements.moodPickerOrbit.ownerDocument;
     const fragment = documentTarget.createDocumentFragment();
     const center = text(documentTarget, "span", "", "mood-picker-center");
-    center.append(text(documentTarget, "span", "拖到这里\n记录心情", "mood-picker-center-label"));
+    center.append(text(documentTarget, "span", "按住往外甩\n选择心情", "mood-picker-center-label"));
     center.setAttribute("role", "status");
     center.setAttribute("aria-live", "polite");
     center.setAttribute("aria-atomic", "true");

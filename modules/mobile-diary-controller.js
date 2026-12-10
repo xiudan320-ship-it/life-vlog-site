@@ -35,12 +35,52 @@ export function createMobileDiaryController({
   let commentDraft = "";
   let commentSubmitting = false;
   let moreActionsTrigger = null;
+  let keyboardViewportCleanup = null;
+
+  function syncCommentKeyboardOffset() {
+    const form = state.mobileDiaryPage?.querySelector("[data-mobile-diary-comment-form]");
+    if (!form) return;
+    const vv = window.visualViewport;
+    if (!vv) {
+      form.style.setProperty("--mobile-keyboard-offset", "0px");
+      return;
+    }
+    const offset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    form.style.setProperty("--mobile-keyboard-offset", `${offset}px`);
+  }
+
+  function enterCommentTypingMode() {
+    const form = state.mobileDiaryPage?.querySelector("[data-mobile-diary-comment-form]");
+    if (!form) return;
+    form.classList.add("is-comment-typing");
+    syncCommentKeyboardOffset();
+    if (!keyboardViewportCleanup && window.visualViewport) {
+      const onViewportChange = () => syncCommentKeyboardOffset();
+      window.visualViewport.addEventListener("resize", onViewportChange);
+      window.visualViewport.addEventListener("scroll", onViewportChange);
+      keyboardViewportCleanup = () => {
+        window.visualViewport?.removeEventListener("resize", onViewportChange);
+        window.visualViewport?.removeEventListener("scroll", onViewportChange);
+        keyboardViewportCleanup = null;
+      };
+    }
+  }
+
+  function exitCommentTypingMode() {
+    const form = state.mobileDiaryPage?.querySelector("[data-mobile-diary-comment-form]");
+    form?.classList.remove("is-comment-typing");
+    form?.style.removeProperty("--mobile-keyboard-offset");
+    keyboardViewportCleanup?.();
+  }
 
   function ensureMobileDiaryPage() {
     if (state.mobileDiaryPage) return state.mobileDiaryPage;
     state.mobileDiaryPage = createMobileDiaryPage({
       handlers: {
-        close: closeMobileDiaryPage,
+        close: () => {
+          exitCommentTypingMode();
+          closeMobileDiaryPage();
+        },
         selectImage: (index) => {
           state.mobileDiaryImageIndex = index;
           renderMobileDiaryPage();
@@ -93,6 +133,21 @@ export function createMobileDiaryController({
         endImageSwipe: endMobileDiaryImageSwipe,
         cancelImageSwipe: cancelMobileDiaryImageSwipe,
       },
+    });
+    let commentBlurTimer = null;
+    state.mobileDiaryPage.addEventListener("focusin", (event) => {
+      if (!event.target?.closest?.("[data-mobile-diary-comment-input]")) return;
+      clearTimeout(commentBlurTimer);
+      enterCommentTypingMode();
+    });
+    state.mobileDiaryPage.addEventListener("focusout", (event) => {
+      if (!event.target?.closest?.("[data-mobile-diary-comment-input]")) return;
+      clearTimeout(commentBlurTimer);
+      commentBlurTimer = setTimeout(() => {
+        const active = document.activeElement;
+        if (active?.closest?.("[data-mobile-diary-comment-form]")) return;
+        exitCommentTypingMode();
+      }, 120);
     });
     return state.mobileDiaryPage;
   }
@@ -195,6 +250,7 @@ export function createMobileDiaryController({
 
   function closeMobileDiaryPage() {
     if (!state.mobileDiaryPage || state.mobileDiaryPage.hidden) return;
+    exitCommentTypingMode();
     closeMoreActions({ restoreFocus: false });
     const video = state.mobileDiaryPage.querySelector(".mobile-diary-video, .mobile-diary-motion");
     if (video) stopDiaryMotionVideo(video);
@@ -261,6 +317,8 @@ export function createMobileDiaryController({
         resizeMobileDiaryCommentInput(input);
       }
       state.mobileDiaryReplyToId = null;
+      input?.blur();
+      exitCommentTypingMode();
       renderMobileDiaryComments();
       const nextStatusElement = state.mobileDiaryPage?.querySelector("[data-mobile-diary-comment-status]");
       if (nextStatusElement) {

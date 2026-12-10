@@ -1231,6 +1231,7 @@ body:has(.mood-overlay:not([hidden])) {
   position: absolute;
   top: 50%;
   left: 50%;
+  z-index: 2;
   display: grid;
   place-content: center;
   width: 108px;
@@ -1239,30 +1240,38 @@ body:has(.mood-overlay:not([hidden])) {
   border-radius: 50%;
   background: var(--mood-surface);
   color: var(--mood-muted);
-  font-size: 0.84rem;
-  line-height: 1.5;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.45;
   text-align: center;
   white-space: pre-line;
-  pointer-events: none;
-  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transform: translate(calc(-50% + var(--mood-center-x, 0px)), calc(-50% + var(--mood-center-y, 0px)));
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+
+.mood-picker-center.is-dragging {
+  cursor: grabbing;
+  border-style: solid;
+  border-color: var(--accent);
+  box-shadow: 0 10px 26px rgb(16 22 18 / 18%);
+  transition: none;
 }
 
 .mood-picker-center.is-ready {
+  border-style: solid;
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--mood-surface));
+  background: color-mix(in srgb, var(--accent) 16%, var(--mood-surface));
   color: var(--mood-ink);
 }
 
 .mood-picker-center.is-ready .mood-picker-center-label {
-  position: absolute;
-  bottom: -28px;
-  left: 50%;
-  width: 180px;
   color: var(--mood-ink);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   font-weight: 800;
-  white-space: nowrap;
-  transform: translateX(-50%);
 }
 
 .mood-picker-choice {
@@ -1284,26 +1293,23 @@ body:has(.mood-overlay:not([hidden])) {
   font: inherit;
   font-size: 0.76rem;
   font-weight: 700;
-  cursor: grab;
-  touch-action: none;
+  cursor: pointer;
   user-select: none;
-  transition: none;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
 }
 
 .mood-picker-choice,
 .mood-picker-choice:not(:disabled):active {
-  transform: translate(-50%, -50%) translate(var(--mood-drag-x, 0px), var(--mood-drag-y, 0px));
+  transform: translate(-50%, -50%);
 }
 
-.mood-picker-choice.is-dragging {
+.mood-picker-choice.is-aimed {
   z-index: 3;
-  cursor: grabbing;
+  transform: translate(-50%, -50%) scale(1.18);
   border-color: var(--accent);
   background: var(--mood-surface);
-  box-shadow: 0 8px 20px rgb(16 22 18 / 16%);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 28%, rgb(16 22 18 / 18%));
 }
-
-.mood-picker-choice.is-dragging:focus-visible { outline: none; }
 
 .mood-picker-choice:hover {
   border-color: var(--mood-line);

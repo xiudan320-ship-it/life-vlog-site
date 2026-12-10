@@ -1,22 +1,58 @@
 export function createMoodPickerDragController({ orbit, moodMeta, onPick }) {
   const documentTarget = orbit.ownerDocument;
   const windowTarget = documentTarget.defaultView;
+  const DEFAULT_LABEL = "按住往外甩\n选择心情";
+  const MIN_PICK_DISTANCE = 26;
+  const CANCEL_DISTANCE = 22;
+  const MAX_PUCK_RADIUS = 72;
   let drag = null;
   let suppressClick = false;
   let clickResetTimer = null;
 
-  function updateTarget(inside = false) {
-    const target = orbit.querySelector(".mood-picker-center");
-    target?.classList.toggle("is-ready", inside);
-    const label = inside ? `松开记录\n${moodMeta[drag.button.dataset.mood].label}` : "拖到这里\n记录心情";
-    const labelElement = target?.querySelector(".mood-picker-center-label");
+  function getCenterElement() {
+    return orbit.querySelector(".mood-picker-center");
+  }
+
+  function setAimedChoice(mood) {
+    for (const button of orbit.querySelectorAll("[data-mood]")) {
+      button.classList.toggle("is-aimed", Boolean(mood) && button.dataset.mood === mood);
+    }
+    const center = getCenterElement();
+    const ready = Boolean(mood && moodMeta[mood]);
+    center?.classList.toggle("is-ready", ready);
+    const label = ready ? `松开记录\n${moodMeta[mood].label}` : DEFAULT_LABEL;
+    const labelElement = center?.querySelector(".mood-picker-center-label");
     if (labelElement && labelElement.textContent !== label) labelElement.textContent = label;
+  }
+
+  function findAimedMood(dx, dy) {
+    const distance = Math.hypot(dx, dy);
+    if (distance < (drag?.aimedMood ? CANCEL_DISTANCE : MIN_PICK_DISTANCE)) return "";
+    const orbitRect = orbit.getBoundingClientRect();
+    const originX = orbitRect.left + orbitRect.width / 2;
+    const originY = orbitRect.top + orbitRect.height / 2;
+    const ux = dx / distance;
+    const uy = dy / distance;
+    let bestMood = "";
+    let bestScore = -Infinity;
+    for (const button of orbit.querySelectorAll("[data-mood]")) {
+      const rect = button.getBoundingClientRect();
+      const bx = rect.left + rect.width / 2 - originX;
+      const by = rect.top + rect.height / 2 - originY;
+      const bLen = Math.hypot(bx, by);
+      if (!bLen) continue;
+      const score = (bx / bLen) * ux + (by / bLen) * uy;
+      if (score > bestScore) {
+        bestScore = score;
+        bestMood = button.dataset.mood || "";
+      }
+    }
+    return bestMood;
   }
 
   function suppressReleaseClick() {
     suppressClick = true;
     windowTarget.clearTimeout(clickResetTimer);
-    // A pointer's compatibility click follows pointerup in the same task.
     clickResetTimer = windowTarget.setTimeout(() => { suppressClick = false; }, 0);
   }
 
@@ -25,51 +61,65 @@ export function createMoodPickerDragController({ orbit, moodMeta, onPick }) {
     const previous = drag;
     drag = null;
     suppressReleaseClick();
-    previous.button.classList.remove("is-dragging");
-    previous.button.style.removeProperty("--mood-drag-x");
-    previous.button.style.removeProperty("--mood-drag-y");
+    previous.center.classList.remove("is-dragging");
+    previous.center.style.removeProperty("--mood-center-x");
+    previous.center.style.removeProperty("--mood-center-y");
     orbit.classList.remove("is-dragging");
-    updateTarget();
-    if (previous.button.hasPointerCapture(previous.pointerId)) previous.button.releasePointerCapture(previous.pointerId);
+    setAimedChoice("");
+    if (previous.center.hasPointerCapture(previous.pointerId)) {
+      previous.center.releasePointerCapture(previous.pointerId);
+    }
   }
 
   function move(event) {
     if (!drag || drag.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.startX;
     const dy = event.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    const distance = Math.hypot(dx, dy);
+    if (!drag.moved && distance < 6) return;
     drag.moved = true;
     event.preventDefault();
-    drag.button.classList.add("is-dragging");
+    drag.center.classList.add("is-dragging");
     orbit.classList.add("is-dragging");
-    drag.button.style.setProperty("--mood-drag-x", `${dx}px`);
-    drag.button.style.setProperty("--mood-drag-y", `${dy}px`);
-    const rect = orbit.querySelector(".mood-picker-center").getBoundingClientRect();
-    drag.inside = Math.hypot(drag.centerX + dx - (rect.left + rect.width / 2), drag.centerY + dy - (rect.top + rect.height / 2)) <= Math.min(rect.width, rect.height) / 2;
-    updateTarget(drag.inside);
+    const clamped = Math.min(distance, MAX_PUCK_RADIUS);
+    const scale = distance > 0 ? clamped / distance : 0;
+    drag.center.style.setProperty("--mood-center-x", `${dx * scale}px`);
+    drag.center.style.setProperty("--mood-center-y", `${dy * scale}px`);
+    drag.aimedMood = findAimedMood(dx, dy);
+    setAimedChoice(drag.aimedMood);
   }
 
   orbit.addEventListener("pointerdown", (event) => {
-    const button = event.target.closest?.("[data-mood]");
-    if (drag || !button || !orbit.contains(button) || !event.isPrimary || event.button !== 0) return;
-    const rect = button.getBoundingClientRect();
-    drag = { button, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, centerX: rect.left + rect.width / 2, centerY: rect.top + rect.height / 2, moved: false, inside: false };
-    button.setPointerCapture(event.pointerId);
+    const center = event.target.closest?.(".mood-picker-center");
+    if (drag || !center || !orbit.contains(center) || !event.isPrimary || event.button !== 0) return;
+    const rect = center.getBoundingClientRect();
+    drag = {
+      center,
+      pointerId: event.pointerId,
+      startX: rect.left + rect.width / 2,
+      startY: rect.top + rect.height / 2,
+      moved: false,
+      aimedMood: "",
+    };
+    center.setPointerCapture(event.pointerId);
   });
+
   orbit.addEventListener("pointermove", move);
+
   orbit.addEventListener("pointerup", (event) => {
     if (!drag || drag.pointerId !== event.pointerId) return;
     move(event);
-    const { button, moved, inside, pointerId } = drag;
+    const { center, moved, aimedMood, pointerId } = drag;
     if (!moved) {
       drag = null;
-      if (button.hasPointerCapture(pointerId)) button.releasePointerCapture(pointerId);
+      if (center.hasPointerCapture(pointerId)) center.releasePointerCapture(pointerId);
       return;
     }
     event.preventDefault();
     cancel();
-    if (inside) onPick(button.dataset.mood);
+    if (aimedMood) onPick(aimedMood);
   });
+
   orbit.addEventListener("pointercancel", (event) => {
     if (drag?.pointerId === event.pointerId) cancel();
   });

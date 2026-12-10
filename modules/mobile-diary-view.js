@@ -79,9 +79,9 @@ export function createMobileDiaryPage({ documentRef = document, handlers }) {
 
 export function resizeMobileDiaryCommentInput(input) {
   if (!input) return;
-  const maxHeight = 220;
+  const maxHeight = 112;
   input.style.height = "auto";
-  const nextHeight = Math.min(Math.max(input.scrollHeight || 0, 92), maxHeight);
+  const nextHeight = Math.min(Math.max(input.scrollHeight || 0, 40), maxHeight);
   input.style.height = `${nextHeight}px`;
   input.style.overflowY = (input.scrollHeight || 0) > maxHeight ? "auto" : "hidden";
 }
@@ -105,12 +105,13 @@ export function renderMobileDiaryCommentTree({
             ${comment.authorId === photoOwnerId ? `<small class="photo-comment-author-badge">作者</small>` : ""}
           </span>
         </header>
-        ${comment.replyTargetId ? `<small class="reply-target">↳ 回复 ${escapeHtml(comment.replyTargetName)}</small>` : ""}
-        <p>${escapeHtml(comment.body)}</p>
-        <time>${formatCommentTime(comment.createdAt)}</time>
-        <div class="photo-comment-actions">
-          <button type="button" data-mobile-diary-reply="${escapeHtml(comment.id)}">回复</button>
-          ${comment.authorId === currentUserId ? `<button type="button" data-mobile-diary-delete-comment="${escapeHtml(comment.id)}">删除</button>` : ""}
+        <p>${comment.replyTargetId ? `<span class="reply-target">回复 <span class="reply-target-name">${escapeHtml(comment.replyTargetName)}</span>：</span>` : ""}${escapeHtml(comment.body)}</p>
+        <div class="photo-comment-foot">
+          <time>${formatCommentTime(comment.createdAt)}</time>
+          <div class="photo-comment-actions">
+            <button type="button" data-mobile-diary-reply="${escapeHtml(comment.id)}">回复</button>
+            ${comment.authorId === currentUserId ? `<button type="button" data-mobile-diary-delete-comment="${escapeHtml(comment.id)}">删除</button>` : ""}
+          </div>
         </div>
       </div>
     </article>
@@ -221,8 +222,10 @@ export function buildMobileDiaryPageMarkup({
           <button type="button" data-mobile-diary-cancel-reply aria-label="取消回复">${renderListIcon("close", "ui-icon-inline")}</button>
         </div>
         <label class="sr-only" for="mobileDiaryCommentInput">留言或回复</label>
-        <textarea id="mobileDiaryCommentInput" data-mobile-diary-comment-input rows="3" maxlength="300" required aria-describedby="mobileDiaryCommentStatus" placeholder="给这篇日记留句话"></textarea>
-        <button type="submit" data-mobile-diary-comment-submit>发送</button>
+        <div class="mobile-diary-comment-row">
+          <textarea id="mobileDiaryCommentInput" data-mobile-diary-comment-input rows="1" maxlength="300" required aria-describedby="mobileDiaryCommentStatus" placeholder="说点什么…"></textarea>
+          <button type="submit" data-mobile-diary-comment-submit>发送</button>
+        </div>
         <p class="status-line" id="mobileDiaryCommentStatus" data-mobile-diary-comment-status role="status" aria-live="polite"></p>
       </form>` : ""}
     </section>
