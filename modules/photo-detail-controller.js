@@ -1,5 +1,5 @@
 import { stopDiaryMotionVideo } from "./diary-video-layout.js";
-import { formatDate, formatDateTime } from "./ui-formatters.js";
+import { escapeHtml, formatDate, formatDateTime } from "./ui-formatters.js";
 import { formatWishDate } from "./wishlist-view.js";
 
 export function createPhotoDetailController({
@@ -406,7 +406,7 @@ export function createPhotoDetailController({
       Math.max(0, state.dialogImages.length - 1)
     );
     els.dialogTitle.textContent = displayTitle || "日记";
-    els.dialogMeta.textContent = `${photo.category || "日常"} · ${formatDateTime(photo.created_at)} · ${getAuthorName(photo.user_id)}`;
+    els.dialogMeta.innerHTML = `<span class="dialog-meta-author">${renderAvatarMarkup(photo.user_id, "diary-card-author-avatar")}<strong>${escapeHtml(getAuthorName(photo.user_id))}</strong></span><span class="dialog-meta-info">${escapeHtml(photo.category || "日常")} · ${escapeHtml(formatDateTime(photo.created_at))}</span>`;
     els.dialogNote.textContent = getPlainNote(photo);
     if (els.dialogRandomButton) {
       els.dialogRandomButton.hidden = !state.dialogRandomMode;
