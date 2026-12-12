@@ -1,6 +1,6 @@
 import { createMoodPickerDragController } from "./mood-picker-drag-controller.js";
 
-const PICKER_POSITIONS = [[50, 7], [79, 19], [89, 50], [76, 80], [50, 92], [24, 80], [11, 50], [21, 19]];
+const PICKER_POSITIONS = [[50, 24], [68, 32], [76, 50], [68, 68], [50, 76], [32, 68], [24, 50], [32, 32]];
 
 function text(documentTarget, tagName, value = "", className = "") {
   const element = documentTarget.createElement(tagName);
@@ -52,7 +52,7 @@ export function createMoodEntryOverlayView({ elements = {}, moodMeta, moodTypes,
     const documentTarget = elements.moodPickerOrbit.ownerDocument;
     const fragment = documentTarget.createDocumentFragment();
     const center = text(documentTarget, "span", "", "mood-picker-center");
-    center.append(text(documentTarget, "span", "按住往外甩\n选择心情", "mood-picker-center-label"));
+    center.append(text(documentTarget, "span", "拖往外圈\n记录心情", "mood-picker-center-label"));
     center.setAttribute("role", "status");
     center.setAttribute("aria-live", "polite");
     center.setAttribute("aria-atomic", "true");
