@@ -139,5 +139,17 @@ export function createTodayMoodCache({ storage = globalThis.localStorage } = {})
     }
   }
 
-  return Object.freeze({ dayKey, monthKey, read, readFresh, readFreshMonth, readMonth, write, writeMonth, readParticipants, writeParticipants });
+  function removeMonth(userId, dateKey) {
+    const key = monthKey(userId, dateKey);
+    if (!key) return false;
+    try {
+      storage?.removeItem?.(key);
+      storage?.removeItem?.(`${key}:savedAt`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return Object.freeze({ dayKey, monthKey, read, readFresh, readFreshMonth, readMonth, removeMonth, write, writeMonth, readParticipants, writeParticipants });
 }

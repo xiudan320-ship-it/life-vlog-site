@@ -207,7 +207,7 @@ export const TABLE_CONFIG = {
     writeScope: "own",
     ownerColumn: "user_id",
     jsonColumns: ["images"],
-    booleanColumns: ["is_pinned"],
+    booleanColumns: ["is_pinned", "photo_sort_descending"],
   },
   secret_folders: {
     columns: ["id", "user_id", "name", "sort_order", "created_at", "updated_at"],
@@ -232,7 +232,7 @@ export const TABLE_CONFIG = {
     writeScope: "own",
     ownerColumn: "user_id",
     jsonColumns: ["images"],
-    booleanColumns: ["is_pinned"],
+    booleanColumns: ["is_pinned", "photo_sort_descending"],
   },
   trash_items: {
     columns: ["id", "user_id", "item_type", "item_id", "label", "payload", "deleted_at", "expires_at"],

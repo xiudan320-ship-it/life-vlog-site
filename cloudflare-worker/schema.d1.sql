@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
+CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions (user_id);
+
 CREATE TABLE IF NOT EXISTS password_recovery_credentials (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   recovery_hash TEXT NOT NULL,
@@ -67,13 +69,6 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   avatar_path TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-);
-
-CREATE TABLE IF NOT EXISTS monster_saves (
-  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  state_json TEXT NOT NULL CHECK (json_valid(state_json)),
-  revision INTEGER NOT NULL CHECK (revision >= 1),
-  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS families (

@@ -99,9 +99,13 @@ export function createTrashController({
     }
     if (item?.item_type === "weekend") {
       const media = parseWeekendStoredNote(payload.note);
-      return media.images
+      return [...media.images, ...media.completionImages]
         .flatMap((image) => [image.image_path, image.thumbnail_path])
         .filter(Boolean);
+    }
+    if (item?.item_type === "recipe") {
+      const cover = String(payload.cover_image || "");
+      return cover.startsWith("r2:") ? [cover] : [];
     }
     return [];
   }

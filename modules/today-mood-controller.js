@@ -97,8 +97,8 @@ export function createTodayMoodController({
     const doc = windowTarget?.document;
     if (!doc) return;
     if (doc.querySelector("dialog[open]")) return;
-    const galleryEl = elements?.galleryPage || doc.querySelector("#galleryPage");
-    if (galleryEl?.hidden) return;
+    const overviewEl = elements?.overview || doc.querySelector("#overview");
+    if (!overviewEl || overviewEl.hidden) return;
     autoPromptedDayKey = promptKey;
     void openSeat(userId);
   }

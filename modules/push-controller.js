@@ -40,7 +40,7 @@ export function createPushController({
   function registerWorker() {
     if (!("serviceWorker" in navigator)) return;
     if (!["https:", "http:"].includes(window.location.protocol)) return;
-    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   }
 
   async function getServiceWorkerReady() {
@@ -294,7 +294,7 @@ export function createPushController({
         if (photo && !getPhotos().some((item) => item.id === photo.id)) prependPhoto(photo);
       }
       if (photo) {
-        switchPage("gallery");
+        await switchPage("gallery");
         requestAnimationFrame(() => openPhoto(photo));
       }
     } else if (type === "thanks") {

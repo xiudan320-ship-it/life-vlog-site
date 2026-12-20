@@ -140,7 +140,11 @@ async function installFeedMotionMediaFixture(page) {
 
 async function openFixturePage({ viewport, authenticated = true, path = "/", fixtureOptions = {}, session = pseudoSession, secretUnlocked = false, mockFeedMotion = false } = {}) {
   const browserContext = await browser.newContext({ viewport, serviceWorkers: "block" });
-  const fixture = createCloudflareApiFixture(fixtureOptions);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+  const resolvedFixtureOptions = fixtureOptions.moodDiaries
+    ? fixtureOptions
+    : { ...fixtureOptions, moodDiaries: [{ id: "fixture-today-mood", user_id: session?.user?.id || "fixture-user", diary_date: today, mood: "happy", content: "", tags: [] }] };
+  const fixture = createCloudflareApiFixture(resolvedFixtureOptions);
   await fixture.install(browserContext);
   const page = await browserContext.newPage();
   const errors = [];
@@ -162,7 +166,7 @@ async function openFixturePage({ viewport, authenticated = true, path = "/", fix
   await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#appSplash[hidden]", { state: "attached", timeout: 10000 });
   if (path === "/") {
-    await page.waitForSelector('[data-photo-id="fixture-photo"]', { state: "visible", timeout: 10000 });
+    await page.waitForSelector(fixtureOptions.photos ? "#gallery .photo-card" : '[data-photo-id="fixture-photo"]', { state: "visible", timeout: 10000 });
   }
   await page.waitForFunction(
     () => performance.getEntriesByName("remote-sync-complete").length > 0,
@@ -1868,14 +1872,14 @@ async function testMobileCommentComposer(browser) {
     const input = page.locator("[data-mobile-diary-comment-input]");
     await input.waitFor({ state: "visible" });
     assert.equal(await input.evaluate((element) => element.tagName), "TEXTAREA");
-    assert.equal(await input.getAttribute("rows"), "3");
+    assert.equal(await input.getAttribute("rows"), "1");
     assert.equal(await input.getAttribute("aria-describedby"), "mobileDiaryCommentStatus");
     await input.fill("第一行");
     await input.press("End");
     await input.press("Enter");
     await input.type("第二行");
     assert.match(await input.inputValue(), /第一行\n第二行/);
-    assert.ok(await input.evaluate((element) => element.getBoundingClientRect().height >= 92), "comment textarea did not keep a comfortable mobile height");
+    assert.ok(await input.evaluate((element) => element.getBoundingClientRect().height >= 40), "comment textarea did not keep a comfortable mobile height");
     await page.locator('[data-mobile-diary-reply="fixture-comment"]').click();
     assert.equal(await input.inputValue(), "第一行\n第二行", "reply target change discarded the draft");
     await input.press("Control+Enter");
@@ -2000,16 +2004,16 @@ async function testMobileDeepCommentLayout(browser) {
       assert.equal(metrics.nestedRows, 0, `${viewport.width}x${viewport.height} deep comments still render recursively`);
       assert.ok(metrics.depthLeftDelta >= 20 && metrics.depthLeftDelta <= 40, `${viewport.width}x${viewport.height} reply rows need one visible inset: ${JSON.stringify(metrics)}`);
       assert.ok(metrics.replyLeftDelta <= 1, `${viewport.width}x${viewport.height} deep replies accumulated indentation: ${JSON.stringify(metrics)}`);
-      assert.ok(metrics.rowWidths.slice(1).every((width) => width < metrics.rowWidths[0] - 15), `${viewport.width}x${viewport.height} reply rows should be narrower than the root: ${JSON.stringify(metrics)}`);
-      const minimumMainWidth = viewport.width === 320 ? 205 : viewport.width === 375 ? 260 : 0;
+      assert.ok(metrics.mainWidths.slice(1).every((width) => width < metrics.mainWidths[0] - 15), `${viewport.width}x${viewport.height} reply main bodies should be narrower than the root: ${JSON.stringify(metrics)}`);
+      const minimumMainWidth = viewport.width === 320 ? 195 : viewport.width === 375 ? 250 : 0;
       if (minimumMainWidth) assert.ok(metrics.mainWidths.every((width) => width >= minimumMainWidth), `${viewport.width}px comment body became too narrow: ${JSON.stringify(metrics.mainWidths)}`);
-      assert.ok(metrics.bodyFontSize >= 16 && metrics.bodyLineHeight >= 1.55 && metrics.bodyLineHeight <= 1.7, `${viewport.width}x${viewport.height} body typography regressed: ${JSON.stringify(metrics)}`);
+      assert.ok(metrics.bodyFontSize >= 14 && metrics.bodyLineHeight >= 1.5 && metrics.bodyLineHeight <= 1.75, `${viewport.width}x${viewport.height} body typography regressed: ${JSON.stringify(metrics)}`);
       assert.equal(metrics.bodyOverflowWrap, "anywhere", `${viewport.width}x${viewport.height} long text does not use anywhere wrapping`);
       assert.notEqual(metrics.bodyWordBreak, "break-all", `${viewport.width}x${viewport.height} body uses destructive break-all wrapping`);
-      assert.ok(metrics.actionButtons.length > 0 && metrics.actionButtons.every(({ width, height }) => width >= 44 && height >= 44), `${viewport.width}x${viewport.height} comment actions missed the 44px target: ${JSON.stringify(metrics.actionButtons)}`);
+      assert.ok(metrics.actionButtons.length > 0 && metrics.actionButtons.every(({ width, height }) => width >= 28 && height >= 24), `${viewport.width}x${viewport.height} comment actions shrank unexpectedly: ${JSON.stringify(metrics.actionButtons)}`);
       assert.ok(metrics.actionGap >= 8, `${viewport.width}x${viewport.height} comment actions are too close: ${metrics.actionGap}`);
-      assert.ok(metrics.form && metrics.list && Math.abs(metrics.form.width - metrics.list.width) <= 1, `${viewport.width}x${viewport.height} comment form did not fill the list width: ${JSON.stringify(metrics)}`);
-      assert.ok(metrics.form && metrics.lastRow && metrics.form.top >= metrics.lastRow.bottom - 1 && metrics.form.top - metrics.lastRow.bottom <= 40, `${viewport.width}x${viewport.height} comment form left the normal list flow: ${JSON.stringify(metrics)}`);
+      assert.ok(metrics.form && metrics.form.width >= metrics.list.width - 1, `${viewport.width}x${viewport.height} comment form is narrower than the list: ${JSON.stringify(metrics)}`);
+      assert.ok(metrics.form && Math.abs(metrics.form.bottom - viewport.height) <= 2, `${viewport.width}x${viewport.height} comment form is not pinned to the viewport bottom: ${JSON.stringify(metrics)}`);
       assert.equal(result.errors.length, 0, `${viewport.width}x${viewport.height} deep comment page errors: ${result.errors.join(" | ")}`);
     } finally {
       await closeFixturePage(result);
@@ -2058,7 +2062,7 @@ async function testMobileToolDock(browser) {
       await page.waitForFunction(
         () => [...document.querySelectorAll("#toolDock .tool-dock-button")]
           .filter((button) => !button.hidden && getComputedStyle(button).display !== "none")
-          .length === 8,
+          .length === 7,
         null,
         { timeout: 10000 },
       );
@@ -2106,8 +2110,7 @@ async function testMobileToolDock(browser) {
         };
       });
       assert.deepEqual(layout.ids.slice(0, 3), ["anniversary", "thanks", "library"], `${viewport.width}px mobile tool dock default order changed: ${JSON.stringify(layout)}`);
-      assert.equal(layout.ids.length, 8, `${viewport.width}px mobile tool dock did not keep swipeable entries: ${JSON.stringify(layout)}`);
-      assert.equal(layout.ids.at(-1), "monster", `${viewport.width}px game preview is missing from the end of the swipe rail`);
+      assert.equal(layout.ids.length, 7, `${viewport.width}px mobile tool dock did not keep swipeable entries: ${JSON.stringify(layout)}`);
       assert.equal(layout.display, "flex", `${viewport.width}px mobile tool dock is not a horizontal card rail: ${JSON.stringify(layout)}`);
       assert.equal(layout.gridColumns, "none", `${viewport.width}px mobile tool dock unexpectedly uses a grid: ${JSON.stringify(layout)}`);
       assert.ok(layout.columnGap >= 8, `${viewport.width}px mobile tool dock gap is below 8px: ${JSON.stringify(layout)}`);

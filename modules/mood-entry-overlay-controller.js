@@ -87,9 +87,16 @@ export function createMoodEntryOverlayController({
     historyOpen = true;
   }
 
+  let closeTimers = [];
+  function clearCloseTimers() {
+    closeTimers.forEach((id) => windowTarget?.clearTimeout?.(id));
+    closeTimers = [];
+  }
+
   async function open({ dateKey, entries = null, preferredUserId = "", participants = null, trigger = null } = {}) {
     await overlayStylesReady;
-    if (state.saving) return false;
+    if (state.saving || state.deleting) return false;
+    clearCloseTimers();
     const normalizedDate = normalizeDiaryDate(dateKey);
     const currentUserId = String(getSession?.()?.user?.id || "").trim();
     if (!normalizedDate || !currentUserId) return false;
@@ -98,7 +105,7 @@ export function createMoodEntryOverlayController({
     visibleIds.add(currentUserId);
     let rows = entries;
     if (!Array.isArray(rows)) rows = await repository?.listDay?.(normalizedDate);
-    if (state.saving) return false;
+    if (state.saving || state.deleting) return false;
     state.entries = sortMoodDiaries((rows || []).map((entry) => normalizeEntry(entry, { normalizeDiaryDate, normalizeMood, normalizeMoodTags })).filter((entry) => entry && entry.diary_date === normalizedDate && visibleIds.has(entry.user_id)));
     state.dateKey = normalizedDate;
     state.currentUserId = currentUserId;
@@ -181,19 +188,22 @@ export function createMoodEntryOverlayController({
       windowTarget?.history?.back?.();
     } else historyOpen = false;
     if (returnHome) return;
+    clearCloseTimers();
     const restoreScroll = () => { if (state.mode === "closed") windowTarget?.scrollTo?.({ top: scrollY, left: 0, behavior: "instant" }); };
-    windowTarget?.setTimeout?.(restoreScroll, 0);
-    windowTarget?.setTimeout?.(restoreScroll, 100);
-    windowTarget?.setTimeout?.(() => {
-      if (state.mode !== "closed") return;
-      restoreScroll();
-      try { target?.focus?.({ preventScroll: true }); } catch { target?.focus?.(); }
-    }, 300);
+    closeTimers = [
+      windowTarget?.setTimeout?.(restoreScroll, 0),
+      windowTarget?.setTimeout?.(restoreScroll, 100),
+      windowTarget?.setTimeout?.(() => {
+        if (state.mode !== "closed") return;
+        restoreScroll();
+        try { target?.focus?.({ preventScroll: true }); } catch { target?.focus?.(); }
+      }, 300),
+    ].filter(Boolean);
   }
 
   async function close({ fromPopstate = false } = {}) {
     if (state.mode === "closed") return true;
-    if (state.saving) {
+    if (state.saving || state.deleting) {
       if (fromPopstate) { historyOpen = false; pushHistory(); }
       return false;
     }
@@ -287,7 +297,7 @@ export function createMoodEntryOverlayController({
   }
 
   async function dispatch(action) {
-    if (state.saving) return;
+    if (state.saving || state.deleting) return;
     switch (action?.type) {
       case "pick": {
         const mood = normalizeMood(action.mood);

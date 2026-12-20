@@ -42,19 +42,19 @@
       </a>
       <nav class="main-nav" aria-label="页面切换"></nav>
       <div class="top-actions">
-        <button class="icon-button" id="themeToggle" type="button" title="切换日夜模式">
+        <button class="icon-button" id="themeToggle" type="button" title="切换日夜模式" aria-label="切换日夜模式">
           <span aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" focusable="false"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4.2"/></svg></span>
         </button>
-        <button class="icon-button" id="setupToggle" type="button" title="设置">
+        <button class="icon-button" id="setupToggle" type="button" title="设置" aria-label="设置">
           <span aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" focusable="false"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4.2"/></svg></span>
         </button>
-        <button class="icon-button notification-button" id="notificationButton" type="button" title="互动通知" hidden>
+        <button class="icon-button notification-button" id="notificationButton" type="button" title="互动通知" aria-label="互动通知" hidden>
           <span aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" focusable="false"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg></span>
           <strong id="notificationBadge" hidden>0</strong>
         </button>
         <div class="user-menu" id="userMenu" hidden>
           <button class="vip-badge" id="vipBadge" type="button" hidden>VIP</button>
-          <button class="avatar-button" id="avatarButton" type="button" title="账号">
+          <button class="avatar-button" id="avatarButton" type="button" title="账号" aria-label="账号">
             <img id="avatarImage" alt="我的头像" hidden />
             <span id="avatarInitial">U</span>
           </button>
@@ -181,12 +181,6 @@
             <small>留下生活里的话</small>
           </span>
         </button>
-        <a class="tool-dock-button" href="/monster.html" data-tool-id="monster">
-          <span class="tool-dock-mark" aria-hidden="true">
-            <img class="tool-dock-icon" src="/assets/tool-icons/monster.svg" alt="" aria-hidden="true" width="120" height="120" decoding="async" />
-          </span>
-          <span><strong>黑暗传说</strong><small>首关迁移试玩</small></span>
-        </a>
       </section>
 
       <aside class="food-wheel-section" id="foodWheelSection">
@@ -543,7 +537,7 @@
           </div>
           <section class="mood-picker-panel" id="moodPickerPanel" aria-labelledby="moodPickerHeading" hidden>
             <h4 id="moodPickerHeading">选一个最接近现在的心情</h4>
-            <p id="moodPickerHint">拖到中间松手即可记录，也可以直接点击。</p>
+            <p id="moodPickerHint">拖往外圈松手即可记录，也可以直接点击。</p>
             <div class="mood-picker-orbit" id="moodPickerOrbit" role="group" aria-label="八种心情" aria-describedby="moodPickerHint"></div>
             <p class="mood-form-error" data-mood-picker-status role="status"></p>
           </section>
@@ -580,6 +574,7 @@
           </section>
         </div>
       </div>
+    </main>
     <dialog class="anniversary-dialog" id="anniversaryDialog">
       <div class="anniversary-dialog-head">
         <div>
@@ -684,7 +679,7 @@
           <button type="button" data-cache-limit-preset="160">充裕 160</button>
           <button type="button" data-cache-limit-preset="300">最大 300</button>
         </div>
-        <p class="cache-limit-hint">可设置范围：20 - 300 条。数值越大，离线打开越快，占用空间也会更高。</p>
+        <p class="cache-limit-hint">可设置范围：20 - 2000 MB。数值越大，离线打开越快，占用空间也会更高。</p>
         <p class="status-line" id="cacheLimitStatus"></p>
         <div class="cache-limit-actions">
           <button class="ghost-button" id="cancelCacheLimit" type="button">取消</button>

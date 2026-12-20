@@ -48,7 +48,7 @@ test("CORS uses the exact allow-list for success, POST, and preflight responses"
 test("CORS rejects unknown origins without a wildcard", async () => {
   for (const origin of ["https://unknown.example", "http://127.0.0.1:9999"]) {
     const response = await corsResponse(origin);
-    assert.equal(response.headers.get("Access-Control-Allow-Origin"), "null");
+    assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
     assert.equal(response.headers.get("Vary"), "Origin");
   }
 });

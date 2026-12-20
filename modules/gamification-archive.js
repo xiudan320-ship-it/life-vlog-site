@@ -53,7 +53,7 @@ export function buildCultivationArchive({
   );
   const ownSecrets = secretItems.filter((item) => isCurrentUserItem(item, currentUserId));
   const ownComments = comments.filter((comment) => comment?.user_id === currentUserId);
-  const completedWishes = ownWishes.filter((wish) => wish.is_done || wish.isDone).length;
+  const completedWishes = ownWishes.filter((wish) => wish.done || wish.is_done || wish.isDone).length;
   const secretPhotoCount = ownSecrets.reduce(
     (total, album) => total + normalizeSecretImages(album.images).length,
     0
@@ -84,7 +84,7 @@ export function buildCultivationArchive({
   const featuredCount = ownPhotos.filter((photo) => photo.is_featured).length;
   const foodDiaryCount = ownPhotos.filter((photo) => photo.category === "食物").length;
   const completedWeekendCount = ownWeekendPlans.filter(
-    (plan) => plan.is_done || plan.isDone
+    (plan) => plan.done || plan.is_done || plan.isDone
   ).length;
   const activeMonths = new Set(
     ownPhotos
@@ -214,7 +214,7 @@ export function buildCultivationArchive({
       ).length,
       wishes: ownWishes.filter(
         (item) =>
-          (item.is_done || item.isDone) &&
+          (item.done || item.is_done || item.isDone) &&
           isDateInCurrentMonth(
             monthDate(item, ["completed_at", "completedAt", "updated_at", "updatedAt"]),
             now

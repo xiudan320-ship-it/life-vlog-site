@@ -356,6 +356,11 @@ export function createMoodMonthSummaryView({
   function runJarAnimationFrame(timestamp, pending) {
     jarAnimationFrameId = null;
     if (pending.runId !== jarAnimationRunId || pendingJarAnimation !== pending) return;
+    if (elements.moodMonthSummary?.hidden || elements.moodMonthSummary?.ownerDocument?.hidden) {
+      settleJarSimulation(pending.simulation);
+      finishJarAnimation(pending);
+      return;
+    }
     const now = Number(timestamp);
     const elapsed = pending.lastTimestamp === null
       ? 1000 / 60

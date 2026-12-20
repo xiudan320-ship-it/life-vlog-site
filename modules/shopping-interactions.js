@@ -42,6 +42,11 @@ export function createShoppingInteractions({
     if (!card) return;
     card.classList.remove("is-swipe-open", "is-swiping");
     card.style.removeProperty("--shopping-swipe-x");
+    const actions = card.querySelector(".shopping-card-swipe-actions");
+    if (actions) {
+      actions.setAttribute("aria-hidden", "true");
+      actions.inert = true;
+    }
     if (activeSwipeCard === card) activeSwipeCard = null;
   }
 
@@ -50,6 +55,11 @@ export function createShoppingInteractions({
     activeSwipeCard = card;
     card.classList.add("is-swipe-open");
     card.style.setProperty("--shopping-swipe-x", `-${SWIPE_OPEN_DISTANCE}px`);
+    const actions = card.querySelector(".shopping-card-swipe-actions");
+    if (actions) {
+      actions.removeAttribute("aria-hidden");
+      actions.inert = false;
+    }
   }
 
   function cancelLongPress() {

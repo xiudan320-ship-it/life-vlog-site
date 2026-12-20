@@ -1,5 +1,5 @@
 import { buildPushPayload } from "@block65/webcrypto-web-push";
-import { auditR2Objects } from "./r2-audit.js";
+import { auditR2Objects, collectKeysFromValue } from "./r2-audit.js";
 import { badRequest, conflict, forbidden, WorkerHttpError } from "./http-response.js";
 import {
   buildFilterSql,
@@ -10,7 +10,6 @@ import {
 } from "./table-query.js";
 import { createTableApi } from "./table-api.js";
 import { TABLE_CONFIG } from "./table-config.js";
-import { handleMonsterSave } from "./monster-save-api.js";
 
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 const SESSION_DAYS = 3650;
@@ -26,7 +25,7 @@ const RATE_LIMITS = {
   "/api/account/email/confirm": 10,
   "/api/auth/password-reset/request": 5,
   "/api/auth/password-reset/confirm": 10,
-  "/media": 600,
+  "/api/rpc/reset_password_with_recovery_key": 10,
   "/upload": 60,
   "/copy": 90,
   "/object": 90,
@@ -46,17 +45,18 @@ function getCorsHeaders(request, env) {
     .map((value) => value.trim().replace(/\/$/, ""))
     .filter(Boolean);
   const normalizedOrigin = origin.replace(/\/$/, "");
-  const allowedOrigin = !origin || configuredOrigins.includes(normalizedOrigin)
-    ? origin || configuredOrigins[0] || "*"
-    : "null";
-
-  return {
-    "Access-Control-Allow-Origin": allowedOrigin,
+  const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
+  if (!origin) {
+    if (configuredOrigins[0]) headers["Access-Control-Allow-Origin"] = configuredOrigins[0];
+  } else if (configuredOrigins.includes(normalizedOrigin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  }
+  return headers;
 }
 
 function jsonResponse(request, env, body, status = 200) {
@@ -211,7 +211,7 @@ function checkRateLimit(request, env, url) {
     return null;
   }
   const now = Date.now();
-  const routeKey = url.pathname.startsWith("/media/") ? "/media" : url.pathname;
+  const routeKey = url.pathname;
   const limit = RATE_LIMITS[routeKey] || RATE_LIMITS.default;
   const key = `${getClientIp(request)}:${routeKey}`;
   const current = rateLimitBuckets.get(key);
@@ -583,49 +583,6 @@ function publicUrl(env, key) {
   return `${String(env.PUBLIC_R2_URL || "").replace(/\/+$/, "")}/${key}`;
 }
 
-function decodeMediaKey(pathname) {
-  const parts = String(pathname || "")
-    .replace(/^\/media\//, "")
-    .split("/");
-  if (parts.length < 3) return null;
-  try {
-    const scope = decodeURIComponent(parts.shift() || "");
-    const key = parts.map((part) => decodeURIComponent(part)).join("/");
-    if (!["family", "private"].includes(scope) || !key) return null;
-    if (key.split("/").some((part) => !part || part === "." || part === "..")) return null;
-    return { scope, key };
-  } catch {
-    return null;
-  }
-}
-
-async function handleMedia(request, env, scope, key) {
-  if (!env.R2_BUCKET) {
-    return jsonResponse(request, env, { error: "R2 bucket is not configured." }, 503);
-  }
-
-  if (scope === "private") {
-    const user = await requireUser(request, env);
-    const ownerId = key.split("/")[0] || "";
-    if (!user?.id) return jsonResponse(request, env, { error: "Unauthorized." }, 401);
-    if (ownerId !== user.id) return jsonResponse(request, env, { error: "Not allowed." }, 403);
-  }
-
-  const object = await env.R2_BUCKET.get(key);
-  if (!object) return jsonResponse(request, env, { error: "Image not found." }, 404);
-
-  const headers = new Headers(getCorsHeaders(request, env));
-  object.writeHttpMetadata(headers);
-  headers.set("Content-Type", object.httpMetadata?.contentType || "application/octet-stream");
-  headers.set(
-    "Cache-Control",
-    scope === "private" ? "private, no-store" : "public, max-age=31536000, immutable"
-  );
-  headers.set("X-Content-Type-Options", "nosniff");
-  if (object.httpEtag) headers.set("ETag", object.httpEtag);
-  return new Response(object.body, { headers });
-}
-
 async function handleUpload(request, env, user) {
   const formData = await request.formData();
   const file = formData.get("file");
@@ -636,19 +593,27 @@ async function handleUpload(request, env, user) {
     return jsonResponse(request, env, { error: "文件不能超过 100 MB。" }, 413);
   }
   const fileType = String(file.type || "").toLowerCase();
-  const isImage = fileType.startsWith("image/");
+  const isSvg = fileType === "image/svg+xml" || /\.svgz?$/i.test(file.name || "");
+  const isImage = fileType.startsWith("image/") && !isSvg;
   const isLivePhotoMovie =
     fileType.startsWith("video/") || /\.(mov|mp4|m4v|webm)$/i.test(file.name || "");
   if (!isImage && !isLivePhotoMovie) {
-    return jsonResponse(request, env, { error: "Only image files or video files are allowed." }, 415);
+    return jsonResponse(request, env, { error: "Only raster image files or video files are allowed." }, 415);
   }
 
   const folder = cleanSegment(formData.get("folder"), "photos");
   const name = cleanSegment(formData.get("name"), "image");
   const random = crypto.randomUUID().slice(0, 8);
   const namedExtension = String(file.name || "").match(/\.([a-z0-9]{1,8})$/i)?.[1].toLowerCase() || "";
+  const imageExtension = fileType === "image/png"
+    ? "png"
+    : fileType === "image/webp"
+      ? "webp"
+      : fileType === "image/gif"
+        ? "gif"
+        : "jpg";
   const extension = isImage
-    ? "jpg"
+    ? imageExtension
     : namedExtension ||
       (fileType === "video/mp4" ? "mp4" : fileType === "video/webm" ? "webm" : "mov");
   const key = `${user.id}/${folder}/${Date.now()}-${random}-${name}.${extension}`;
@@ -682,17 +647,23 @@ function isAllowedCopySource(value, env) {
   }
 
   const publicHost = env.PUBLIC_R2_URL ? new URL(env.PUBLIC_R2_URL).host : "";
-  const hostname = url.hostname.toLowerCase();
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   const blockedHostname =
     hostname === "localhost" ||
     hostname === "0.0.0.0" ||
-    hostname === "127.0.0.1" ||
+    hostname === "::" ||
     hostname === "::1" ||
     hostname.endsWith(".local") ||
+    hostname.endsWith(".internal") ||
+    /^0\./.test(hostname) ||
+    /^127\./.test(hostname) ||
     /^10\./.test(hostname) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(hostname) ||
     /^192\.168\./.test(hostname) ||
     /^169\.254\./.test(hostname) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(hostname);
+    /^172\.(1[6-9]|2\d|3[01])\./.test(hostname) ||
+    /^(fc|fd|fe[89ab])[0-9a-f]{0,2}:/.test(hostname) ||
+    /^::ffff:/.test(hostname);
   return url.protocol === "https:" && url.host !== publicHost && !blockedHostname;
 }
 
@@ -703,7 +674,7 @@ async function fetchAllowedImage(sourceUrl, env) {
     const response = await fetch(currentUrl, {
       redirect: "manual",
       headers: {
-        Accept: "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+        Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
         "User-Agent": "Mozilla/5.0 (compatible; LifeVlogImageImporter/1.0)",
       },
     });
@@ -757,12 +728,31 @@ async function handleCopy(request, env, user) {
   const name = cleanSegment(payload.name, "image");
   const random = crypto.randomUUID().slice(0, 8);
   const key = `${user.id}/${folder}/${Date.now()}-${random}-${name}.jpg`;
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > MAX_UPLOAD_BYTES) {
-    return jsonResponse(request, env, { error: "Source file is too large." }, 413);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > MAX_UPLOAD_BYTES) {
+      await reader.cancel().catch(() => {});
+      return jsonResponse(request, env, { error: "Source file is too large." }, 413);
+    }
+    chunks.push(value);
+  }
+  const merged = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const bytes = merged.buffer;
+  if (contentType === "image/svg+xml") {
+    return jsonResponse(request, env, { error: "SVG images are not supported." }, 415);
   }
   if (!contentType.startsWith("image/")) contentType = detectImageContentType(bytes);
-  if (!contentType) {
+  if (!contentType || contentType === "image/svg+xml") {
     return jsonResponse(request, env, { error: "The URL does not point to an image." }, 415);
   }
 
@@ -861,6 +851,9 @@ async function handleD1Login(request, env, directPayload = null) {
   const payload = directPayload || (await request.json().catch(() => ({})));
   const username = String(payload.username || "").trim();
   const password = String(payload.password || "");
+  if (!username || !password || password.length > 128) {
+    return jsonResponse(request, env, { error: "Invalid login credentials." }, 401);
+  }
   const user = await env.DB.prepare("select * from users where lower(username)=lower(?)")
     .bind(username)
     .first();
@@ -1135,6 +1128,19 @@ async function restoreTrashItem(request, env, user, payload) {
     }
   }
 
+  if (table === "secret_items") {
+    if (restored.folder_id) {
+      const folderExists = await env.DB.prepare("select id from secret_folders where id=? and user_id=? limit 1")
+        .bind(restored.folder_id, ownerId).first();
+      if (!folderExists) restored.folder_id = null;
+    }
+    if (restored.linked_photo_id) {
+      const photoExists = await env.DB.prepare("select id from photos where id=? limit 1")
+        .bind(restored.linked_photo_id).first();
+      if (!photoExists) restored.linked_photo_id = null;
+    }
+  }
+
   const columns = tableConfig.columns.filter((column) =>
     Object.prototype.hasOwnProperty.call(restored, column)
   );
@@ -1297,6 +1303,10 @@ async function handleRpc(request, env, user, name) {
       .bind(username)
       .first();
     if (!invited?.id) return jsonResponse(request, env, { error: "User not found." }, 404);
+    if (invited.id === user.id) return jsonResponse(request, env, { error: "Cannot invite yourself." }, 400);
+    if (family.members.some((member) => member.user_id === invited.id)) {
+      return jsonResponse(request, env, { error: "User is already in this family." }, 409);
+    }
     await env.DB.prepare(
       `insert into family_invitations (id, family_id, invited_user_id, invited_by, status)
        values (?, ?, ?, ?, 'pending')
@@ -1311,20 +1321,28 @@ async function handleRpc(request, env, user, name) {
   if (name === "respond_family_invitation") {
     const invitationId = String(payload.p_invitation_id || payload.invitation_id || "");
     const accept = Boolean(payload.p_accept ?? payload.accept);
-    const invitation = await env.DB.prepare("select * from family_invitations where id=? and invited_user_id=?")
+    const invitation = await env.DB.prepare(
+      "select * from family_invitations where id=? and invited_user_id=? and status='pending'"
+    )
       .bind(invitationId, user.id)
       .first();
     if (!invitation) return jsonResponse(request, env, { error: "Invitation not found." }, 404);
-    await env.DB.prepare(
-      "update family_invitations set status=?, responded_at=? where id=?"
-    )
-      .bind(accept ? "accepted" : "declined", nowIso(), invitationId)
-      .run();
     if (accept) {
-      await env.DB.prepare(
-        "insert or ignore into family_members (family_id, user_id, role) values (?, ?, 'member')"
-      )
-        .bind(invitation.family_id, user.id)
+      const existingMembership = await env.DB.prepare("select family_id from family_members where user_id=? limit 1")
+        .bind(user.id)
+        .first();
+      if (existingMembership?.family_id && existingMembership.family_id !== invitation.family_id) {
+        return jsonResponse(request, env, { error: "You already belong to another family." }, 409);
+      }
+      await env.DB.batch([
+        env.DB.prepare("update family_invitations set status='accepted', responded_at=? where id=? and status='pending'")
+          .bind(nowIso(), invitationId),
+        env.DB.prepare("insert or ignore into family_members (family_id, user_id, role) values (?, ?, 'member')")
+          .bind(invitation.family_id, user.id),
+      ]);
+    } else {
+      await env.DB.prepare("update family_invitations set status='declined', responded_at=? where id=? and status='pending'")
+        .bind(nowIso(), invitationId)
         .run();
     }
     return jsonResponse(request, env, { data: true });
@@ -1446,7 +1464,7 @@ async function handlePasswordRecoveryReset(request, env) {
   const user = await env.DB.prepare("select * from users where lower(username)=lower(?)")
     .bind(username)
     .first();
-  if (!user?.id || newPassword.length < 6) return jsonResponse(request, env, { data: false });
+  if (!user?.id || newPassword.length < 6 || newPassword.length > 128) return jsonResponse(request, env, { data: false });
   const credential = await env.DB.prepare("select * from password_recovery_credentials where user_id=?")
     .bind(user.id)
     .first();
@@ -1548,11 +1566,13 @@ async function getR2StorageUsage(env) {
   const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
   let usedBytes = 0;
   let monthUploadedBytes = 0;
+  let objectCount = 0;
   let cursor;
   do {
     const listed = await env.R2_BUCKET.list({ limit: 1000, ...(cursor ? { cursor } : {}) });
     for (const object of listed.objects || []) {
       const size = Math.max(0, Number(object.size) || 0);
+      objectCount += 1;
       usedBytes += size;
       const uploadedAt = new Date(object.uploaded).getTime();
       if (Number.isFinite(uploadedAt) && uploadedAt >= monthStart) {
@@ -1561,7 +1581,7 @@ async function getR2StorageUsage(env) {
     }
     cursor = listed.truncated ? listed.cursor : undefined;
   } while (cursor);
-  return { usedBytes, monthUploadedBytes };
+  return { usedBytes, monthUploadedBytes, objectCount };
 }
 
 async function handleAdminR2Usage(request, env, user) {
@@ -1571,13 +1591,16 @@ async function handleAdminR2Usage(request, env, user) {
   if (!namedAdmin && !(await isFamilyOwner(env, user.id))) {
     return jsonResponse(request, env, { error: "Only the family administrator can read R2 usage." }, 403);
   }
-  const { usedBytes, monthUploadedBytes } = await getR2StorageUsage(env);
+  const { usedBytes, monthUploadedBytes, objectCount } = await getR2StorageUsage(env);
+  const timestamp = nowIso();
   return jsonResponse(request, env, {
     data: {
       used_bytes: usedBytes,
       month_uploaded_bytes: monthUploadedBytes,
+      object_count: objectCount,
       capacity_label: "不限",
-      refreshed_at: nowIso(),
+      generated_at: timestamp,
+      refreshed_at: timestamp,
     },
   });
 }
@@ -1870,8 +1893,7 @@ async function createDailyMoodReminders(env, scheduledTime) {
   }
 }
 
-async function selectVisibleRows(env, table, userId, orderBy = "created_at desc") {
-  const userIds = await getFamilyUserIds(env, userId);
+async function selectVisibleRows(env, table, userIds, orderBy = "created_at desc") {
   const placeholders = userIds.map(() => "?").join(",");
   return env.DB.prepare(`select * from ${table} where user_id in (${placeholders}) order by ${orderBy}`)
     .bind(...userIds)
@@ -1885,75 +1907,61 @@ async function handleD1Export(request, env, user) {
   const familyIds = await getFamilyIds(env, user.id);
   const userPlaceholders = familyUserIds.map(() => "?").join(",");
   const familyPlaceholders = familyIds.map(() => "?").join(",");
-  const [families, members, invitations, profiles, photos, moodDiaries, favorites, comments, recipes, wishes, shoppingItems, weekends, wardrobeLocations, wardrobeItems, wardrobeWearLogs, anniversaries, thanks, notifications, secrets, libraryDocs] =
+  const [families, members, invitations, profiles, photos, moodDiaries, favorites, comments, recipes, wishes, shoppingItems, weekends, wardrobeLocations, wardrobeItems, wardrobeWearLogs, anniversaries, thanks, notifications, secretFolders, secrets, libraryDocs] =
     await Promise.all([
       familyIds.length
-        ? env.DB.prepare(`select * from families where id in (${familyPlaceholders})`)
-            .bind(...familyIds)
-            .all()
+        ? env.DB.prepare(`select * from families where id in (${familyPlaceholders})`).bind(...familyIds).all()
         : { results: [] },
       familyIds.length
-        ? env.DB.prepare(`select * from family_members where family_id in (${familyPlaceholders})`)
-            .bind(...familyIds)
-            .all()
+        ? env.DB.prepare(`select * from family_members where family_id in (${familyPlaceholders})`).bind(...familyIds).all()
         : { results: [] },
       familyIds.length
-        ? env.DB.prepare(`select * from family_invitations where family_id in (${familyPlaceholders})`)
-            .bind(...familyIds)
-            .all()
+        ? env.DB.prepare(`select * from family_invitations where family_id in (${familyPlaceholders})`).bind(...familyIds).all()
         : { results: [] },
-      selectVisibleRows(env, "user_profiles", user.id, "created_at asc"),
-      selectVisibleRows(env, "photos", user.id, "taken_at desc, created_at desc"),
-      selectVisibleRows(env, "mood_diaries", user.id, "diary_date desc, user_id asc"),
-      env.DB.prepare("select * from photo_favorites where user_id=? order by created_at desc")
-        .bind(user.id)
-        .all(),
+      selectVisibleRows(env, "user_profiles", familyUserIds, "created_at asc"),
+      selectVisibleRows(env, "photos", familyUserIds, "taken_at desc, created_at desc"),
+      selectVisibleRows(env, "mood_diaries", familyUserIds, "diary_date desc, user_id asc"),
+      env.DB.prepare("select * from photo_favorites where user_id=? order by created_at desc").bind(user.id).all(),
       env.DB.prepare(
         `select photo_comments.* from photo_comments
           join photos on photos.id = photo_comments.photo_id
          where photos.user_id in (${userPlaceholders})
          order by photo_comments.created_at asc`
-      )
-        .bind(...familyUserIds)
-        .all(),
-      selectVisibleRows(env, "recipes", user.id, "created_at desc"),
-      selectVisibleRows(env, "wishes", user.id, "sort_order asc, created_at desc"),
-      selectVisibleRows(env, "shopping_items", user.id, "sort_order asc, created_at desc"),
-      selectVisibleRows(env, "weekend_plans", user.id, "plan_date asc"),
-      selectVisibleRows(env, "wardrobe_locations", user.id, "sort_order asc, created_at asc"),
-      selectVisibleRows(env, "wardrobe_items", user.id, "updated_at desc"),
-      selectVisibleRows(env, "wardrobe_wear_logs", user.id, "worn_on desc"),
-      selectVisibleRows(env, "anniversaries", user.id, "event_date asc"),
-      selectVisibleRows(env, "gratitude_notes", user.id, "created_at desc"),
-      env.DB.prepare("select * from notifications where user_id=? order by created_at desc limit 100")
-        .bind(user.id)
-        .all(),
-      env.DB.prepare("select * from secret_items where user_id=? order by is_pinned desc, sort_order asc, created_at desc")
-        .bind(user.id)
-        .all(),
-      env.DB.prepare("select * from library_documents where user_id=? order by is_pinned desc, updated_at desc")
-        .bind(user.id)
-        .all(),
+      ).bind(...familyUserIds).all(),
+      selectVisibleRows(env, "recipes", familyUserIds, "created_at desc"),
+      selectVisibleRows(env, "wishes", familyUserIds, "sort_order asc, created_at desc"),
+      selectVisibleRows(env, "shopping_items", familyUserIds, "sort_order asc, created_at desc"),
+      selectVisibleRows(env, "weekend_plans", familyUserIds, "plan_date asc"),
+      selectVisibleRows(env, "wardrobe_locations", familyUserIds, "sort_order asc, created_at asc"),
+      selectVisibleRows(env, "wardrobe_items", familyUserIds, "updated_at desc"),
+      selectVisibleRows(env, "wardrobe_wear_logs", familyUserIds, "worn_on desc"),
+      selectVisibleRows(env, "anniversaries", familyUserIds, "event_date asc"),
+      selectVisibleRows(env, "gratitude_notes", familyUserIds, "created_at desc"),
+      env.DB.prepare("select * from notifications where user_id=? order by created_at desc limit 100").bind(user.id).all(),
+      env.DB.prepare("select * from secret_folders where user_id=? order by sort_order asc, created_at asc").bind(user.id).all(),
+      env.DB.prepare("select * from secret_items where user_id=? order by is_pinned desc, sort_order asc, created_at desc").bind(user.id).all(),
+      env.DB.prepare("select * from library_documents where user_id=? order by is_pinned desc, updated_at desc").bind(user.id).all(),
     ]);
   return jsonResponse(request, env, {
     families: families.results || [],
     family_members: members.results || [],
     family_invitations: invitations.results || [],
-    profiles: profiles.results || [],
-    photos: photos.results || [],
+    profiles: (profiles.results || []).map((row) => denormalizeRow("user_profiles", row)),
+    photos: (photos.results || []).map((row) => denormalizeRow("photos", row)),
     mood_diaries: (moodDiaries.results || []).map((row) => denormalizeRow("mood_diaries", row)),
     photo_favorites: favorites.results || [],
     photo_comments: comments.results || [],
-    recipes: recipes.results || [],
-    wishes: wishes.results || [],
-    shopping_items: shoppingItems.results || [],
-    weekend_plans: weekends.results || [],
+    recipes: (recipes.results || []).map((row) => denormalizeRow("recipes", row)),
+    wishes: (wishes.results || []).map((row) => denormalizeRow("wishes", row)),
+    shopping_items: (shoppingItems.results || []).map((row) => denormalizeRow("shopping_items", row)),
+    weekend_plans: (weekends.results || []).map((row) => denormalizeRow("weekend_plans", row)),
     wardrobe_locations: wardrobeLocations.results || [],
     wardrobe_items: (wardrobeItems.results || []).map((row) => denormalizeRow("wardrobe_items", row)),
     wardrobe_wear_logs: wardrobeWearLogs.results || [],
     anniversaries: anniversaries.results || [],
     gratitude_notes: thanks.results || [],
-    notifications: notifications.results || [],
+    notifications: (notifications.results || []).map((row) => denormalizeRow("notifications", row)),
+    secret_folders: secretFolders.results || [],
     secret_items: (secrets.results || []).map((row) => denormalizeRow("secret_items", row)),
     library_documents: (libraryDocs.results || []).map((row) => denormalizeRow("library_documents", row)),
   });
@@ -1968,9 +1976,12 @@ function isFamilyShoppingObjectKey(key) {
 async function canDeleteR2Object(env, user, key) {
   const ownerId = String(key || "").split("/")[0] || "";
   if (ownerId === user.id) return true;
-  if (!isFamilyShoppingObjectKey(key)) return false;
   const familyUserIds = await getFamilyUserIds(env, user.id);
-  return familyUserIds.includes(ownerId);
+  if (!familyUserIds.includes(ownerId)) return false;
+  if (isFamilyShoppingObjectKey(key)) return true;
+  const folder = String(key || "").split("/")[1] || "";
+  if (folder === "secrets" || folder === "secrets-thumbs") return false;
+  return isFamilyAdministrator(env, user);
 }
 
 async function handleDelete(request, env, user) {
@@ -2009,14 +2020,12 @@ const BACKUP_TABLES = [
 ];
 const BACKUP_RETENTION_DAYS = 7;
 
-function extractR2KeysFromTrashPayload(payload) {
-  let text = JSON.stringify(payload || {});
-  try {
-    text = decodeURIComponent(text);
-  } catch {
-    // The payload can contain ordinary percent signs; direct fields still work.
-  }
-  return [...new Set((text.match(/r2:[^"'\s,}\]]+/g) || []).map((value) => value.slice(3)))];
+function extractR2KeysFromTrashPayload(payload, env = {}) {
+  const keys = new Set();
+  const configuredPublicUrl = String(env.PUBLIC_R2_URL || "").replace(/\/+$/, "");
+  const publicBaseUrl = configuredPublicUrl ? `${configuredPublicUrl}/` : "";
+  collectKeysFromValue(JSON.stringify(payload || {}), publicBaseUrl, keys);
+  return [...keys];
 }
 
 async function cleanupExpiredTrash(env) {
@@ -2025,7 +2034,7 @@ async function cleanupExpiredTrash(env) {
     .all();
   for (const item of expired.results || []) {
     const payload = safeJson(item.payload, {});
-    const keys = extractR2KeysFromTrashPayload(payload);
+    const keys = extractR2KeysFromTrashPayload(payload, env);
     if (keys.length) await env.R2_BUCKET.delete(keys);
     await env.DB.prepare("delete from trash_items where id=?").bind(item.id).run();
   }
@@ -2109,7 +2118,7 @@ async function handleBackupDownload(request, env, user, key) {
   if (!(await requireFamilyOwner(env, user))) {
     return jsonResponse(request, env, { error: "Only the family owner can access backups." }, 403);
   }
-  if (!key.startsWith("system-backups/") || !key.endsWith(".backup")) {
+  if (!/^system-backups\/[A-Za-z0-9._-]+\.backup$/.test(key)) {
     return jsonResponse(request, env, { error: "Invalid backup key." }, 400);
   }
   const object = await env.R2_BUCKET.get(key);
@@ -2170,11 +2179,6 @@ export default {
       }
       const rateLimited = checkRateLimit(request, env, url);
       if (rateLimited) return rateLimited;
-      if (url.pathname.startsWith("/media/") && request.method === "GET") {
-        const media = decodeMediaKey(url.pathname);
-        if (!media) return jsonResponse(request, env, { error: "Invalid media path." }, 400);
-        return await handleMedia(request, env, media.scope, media.key);
-      }
       if (url.pathname === "/api/invite/verify" && request.method === "POST") {
         return await handleInviteVerify(request, env);
       }
@@ -2211,9 +2215,6 @@ export default {
         return jsonResponse(request, env, { error: "Unauthorized." }, 401);
       }
 
-      if (url.pathname === "/api/monster/save") {
-        return await handleMonsterSave(request, env, user, (body, status = 200) => jsonResponse(request, env, body, status));
-      }
 
       if (url.pathname === "/api/admin/signup-invite" && request.method === "GET") {
         return await handleSignupInviteRead(request, env, user);

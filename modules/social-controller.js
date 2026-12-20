@@ -161,6 +161,7 @@ export function createSocialController({
         const { data, error } = await diaryRepository.getById(photoId);
         if (!error && data) {
           photo = data;
+          if (!state.session) return;
           if (!state.photos.some((entry) => entry.id === data.id)) state.photos.unshift(data);
           savePhotoFeedCache(state.session.user.id);
           renderGallery();
@@ -168,7 +169,7 @@ export function createSocialController({
       }
       if (photo) {
         closeNotificationsPanel();
-        switchPage("gallery");
+        await switchPage("gallery");
         await new Promise((resolve) => requestAnimationFrame(resolve));
         openPhoto(photo);
       } else if (type === "thanks") {

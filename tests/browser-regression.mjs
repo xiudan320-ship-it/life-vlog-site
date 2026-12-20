@@ -311,7 +311,8 @@ async function testDiaryFeedLayout(viewport, label) {
 
 async function testPrimaryNavigationPreferences(viewport, label) {
   const context = await browser.newContext({ viewport, serviceWorkers: "block" });
-  const fixture = createCloudflareApiFixture();
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+  const fixture = createCloudflareApiFixture({ moodDiaries: [{ id: "fixture-nav-mood", user_id: "local-regression-user", diary_date: today, mood: "happy", content: "", tags: [] }] });
   await fixture.install(context);
   const page = await context.newPage();
   const pageErrors = [];
@@ -417,6 +418,12 @@ async function testGlobalLevelDialogEvents(viewport, label) {
     };
     if (route.request().method() === "OPTIONS") {
       await route.fulfill({ status: 204, headers });
+      return;
+    }
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/table/mood_diaries") {
+      const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+      await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: [{ id: "level-today-mood", user_id: "level-dialog-regression-user", diary_date: today, mood: "happy", content: "", tags: [] }] }) });
       return;
     }
     await route.fulfill({ status: 200, headers, body: JSON.stringify({ data: [] }) });
@@ -549,6 +556,9 @@ async function testMobileDensity(viewport, label) {
   })));
   await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#todayMoodGrid .today-mood-seat");
+  await page.waitForSelector("#moodOverlay:not([hidden]) #moodPickerPanel:not([hidden])");
+  await page.click("#moodOverlayClose");
+  await page.waitForSelector("#moodOverlay[hidden]", { state: "attached" });
   for (const dark of [false, true]) {
     if ((await page.locator("body").evaluate(body => body.classList.contains("theme-dark"))) !== dark) await page.click("#themeToggle");
     for (const scale of viewport.width <= 700 ? [1, 1.25] : [1]) {
@@ -655,7 +665,8 @@ async function testMobileDensity(viewport, label) {
 
 async function testListThemeAndLayout(viewport, label) {
   const context = await browser.newContext({ viewport, serviceWorkers: "block", reducedMotion: "reduce", colorScheme: "light" });
-  const fixture = createCloudflareApiFixture();
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+  const fixture = createCloudflareApiFixture({ moodDiaries: [{ id: "fixture-list-mood", user_id: "fixture-user", diary_date: today, mood: "happy", content: "", tags: [] }] });
   await fixture.install(context);
   const page = await context.newPage();
   const errors = [];
@@ -1071,7 +1082,8 @@ async function installPseudoSession(page, { corruptCaches = false } = {}) {
 
 async function openNotificationFixture({ notifications = [], notificationDelayMs = 0, notificationFailureCount = 0, notificationFailureMode = "server" } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
-  const fixture = createCloudflareApiFixture({ notifications, notificationDelayMs, notificationFailureCount, notificationFailureMode });
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+  const fixture = createCloudflareApiFixture({ notifications, notificationDelayMs, notificationFailureCount, notificationFailureMode, moodDiaries: [{ id: "fixture-notif-mood", user_id: "local-regression-user", diary_date: today, mood: "happy", content: "", tags: [] }] });
   await fixture.install(context);
   const page = await context.newPage();
   const pageErrors = [];

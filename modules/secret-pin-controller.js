@@ -13,6 +13,7 @@ export function createSecretPinController({
   let manageMode = false;
   let unlockedAt = 0;
   let leftAt = 0;
+  let submitting = false;
 
   function getPinStorageKey() {
     return `${pinKey}:${getSession()?.user?.id || "guest"}`;
@@ -83,6 +84,7 @@ export function createSecretPinController({
 
   function renderEntry() {
     const count = entry.length;
+    els.secretPinDots?.setAttribute("aria-label", `已输入 ${count} 位密码`);
     els.secretPinDots?.querySelectorAll("i").forEach((dot, index) => {
       dot.classList.toggle("filled", index < count);
     });
@@ -108,7 +110,8 @@ export function createSecretPinController({
       "change-confirm": ["确认新密码", "再次输入新的 4 位密码", "确认修改"],
     }[nextMode] || ["输入密码", "请输入 4 位数字密码", "确认"];
     if (els.secretPinTitle) els.secretPinTitle.textContent = copy[0];
-    if (els.secretPinHint) els.secretPinHint.textContent = copy[1];
+    const hintNode = els.secretPinHint || els.secretPinDescription || document.getElementById("secretPinDescription");
+    if (hintNode) hintNode.textContent = copy[1];
     if (els.secretPinSubmit) els.secretPinSubmit.textContent = copy[2];
   }
 
@@ -135,50 +138,55 @@ export function createSecretPinController({
   }
 
   async function submitEntry() {
-    if (entry.length !== 4) return;
-    const pin = entry;
-    if (mode === "change-current") {
+    if (submitting || entry.length !== 4) return;
+    submitting = true;
+    try {
+      const pin = entry;
+      if (mode === "change-current") {
+        const record = readPinRecord();
+        if (record && await hashPin(pin, record.salt) === record.hash) {
+          setDialogMode("change-new");
+          return;
+        }
+        entry = "";
+        renderEntry();
+        setStatus("当前密码不正确，请再试一次", "error");
+        return;
+      }
+      if (mode === "setup" || mode === "change-new") {
+        setupValue = pin;
+        setDialogMode(mode === "setup" ? "confirm" : "change-confirm");
+        return;
+      }
+      if (mode === "confirm" || mode === "change-confirm") {
+        if (pin !== setupValue) {
+          setDialogMode(mode === "confirm" ? "setup" : "change-new");
+          setStatus("两次输入不一致，请重新设置", "error");
+          return;
+        }
+        const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+        const hash = await hashPin(pin, salt);
+        localStorage.setItem(getPinStorageKey(), JSON.stringify({ salt, hash, version: 1 }));
+        if (manageMode) {
+          manageMode = false;
+          setStatus("秘藏密码已更新", "success");
+          window.setTimeout(() => els.secretPinDialog?.close(), 350);
+          return;
+        }
+        finishUnlock();
+        return;
+      }
       const record = readPinRecord();
       if (record && await hashPin(pin, record.salt) === record.hash) {
-        setDialogMode("change-new");
+        finishUnlock();
         return;
       }
       entry = "";
       renderEntry();
-      setStatus("当前密码不正确，请再试一次", "error");
-      return;
+      setStatus("密码不正确，请再试一次", "error");
+    } finally {
+      submitting = false;
     }
-    if (mode === "setup" || mode === "change-new") {
-      setupValue = pin;
-      setDialogMode(mode === "setup" ? "confirm" : "change-confirm");
-      return;
-    }
-    if (mode === "confirm" || mode === "change-confirm") {
-      if (pin !== setupValue) {
-        setDialogMode(mode === "confirm" ? "setup" : "change-new");
-        setStatus("两次输入不一致，请重新设置", "error");
-        return;
-      }
-      const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
-      const hash = await hashPin(pin, salt);
-      localStorage.setItem(getPinStorageKey(), JSON.stringify({ salt, hash, version: 1 }));
-      if (manageMode) {
-        manageMode = false;
-        setStatus("秘藏密码已更新", "success");
-        window.setTimeout(() => els.secretPinDialog?.close(), 350);
-        return;
-      }
-      finishUnlock();
-      return;
-    }
-    const record = readPinRecord();
-    if (record && await hashPin(pin, record.salt) === record.hash) {
-      finishUnlock();
-      return;
-    }
-    entry = "";
-    renderEntry();
-    setStatus("密码不正确，请再试一次", "error");
   }
 
   function appendDigit(digit) {

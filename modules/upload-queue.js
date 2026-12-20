@@ -27,31 +27,38 @@ export function createUploadQueue({
 
   async function enqueue(payload) {
     const db = await openDb();
-    await new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, "readwrite");
-      transaction.objectStore(storeName).put({
-        ...payload,
-        queuedAt: new Date().toISOString(),
+    try {
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction(storeName, "readwrite");
+        transaction.objectStore(storeName).put({
+          ...payload,
+          queuedAt: new Date().toISOString(),
+        });
+        transaction.oncomplete = resolve;
+        transaction.onerror = () =>
+          reject(transaction.error || new Error("写入上传队列失败。"));
       });
-      transaction.oncomplete = resolve;
-      transaction.onerror = () =>
-        reject(transaction.error || new Error("写入上传队列失败。"));
-    });
-    db.close();
+    } finally {
+      db.close();
+    }
     onChanged();
   }
 
   async function list(userId = "") {
     if (!indexedDb || !userId) return [];
     const db = await openDb();
-    const items = await new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, "readonly");
-      const request = transaction.objectStore(storeName).getAll();
-      request.onsuccess = () => resolve(request.result || []);
-      request.onerror = () =>
-        reject(request.error || new Error("读取上传队列失败。"));
-    });
-    db.close();
+    let items;
+    try {
+      items = await new Promise((resolve, reject) => {
+        const transaction = db.transaction(storeName, "readonly");
+        const request = transaction.objectStore(storeName).getAll();
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () =>
+          reject(request.error || new Error("读取上传队列失败。"));
+      });
+    } finally {
+      db.close();
+    }
     return items
       .filter((item) => item.userId === userId)
       .sort((a, b) =>
@@ -61,14 +68,17 @@ export function createUploadQueue({
 
   async function remove(id) {
     const db = await openDb();
-    await new Promise((resolve, reject) => {
-      const transaction = db.transaction(storeName, "readwrite");
-      transaction.objectStore(storeName).delete(id);
-      transaction.oncomplete = resolve;
-      transaction.onerror = () =>
-        reject(transaction.error || new Error("删除上传队列失败。"));
-    });
-    db.close();
+    try {
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction(storeName, "readwrite");
+        transaction.objectStore(storeName).delete(id);
+        transaction.oncomplete = resolve;
+        transaction.onerror = () =>
+          reject(transaction.error || new Error("删除上传队列失败。"));
+      });
+    } finally {
+      db.close();
+    }
     onChanged();
   }
 

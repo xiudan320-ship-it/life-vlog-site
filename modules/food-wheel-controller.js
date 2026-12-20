@@ -83,7 +83,10 @@ export function createFoodWheelController({
     });
   }
 
+  let spinTimer = 0;
+
   async function addOption() {
+    if (spinning) return;
     const value = elements.foodOptionInput.value.trim();
     if (!value) return;
     if (getOptions().includes(value)) {
@@ -97,6 +100,7 @@ export function createFoodWheelController({
   }
 
   async function removeOption(value) {
+    if (spinning) return;
     const recipeNames = new Set(getRecipes().map((recipe) => recipe.name));
     if (recipeNames.has(value)) {
       elements.foodWheelResult.textContent = "菜谱里的菜会自动保留在转盘中";
@@ -130,7 +134,8 @@ export function createFoodWheelController({
     rotation += ((desiredMod - currentMod + 360) % 360) + 360 * 6;
     elements.foodWheel.style.transform = `rotate(${rotation}deg)`;
 
-    window.setTimeout(() => {
+    spinTimer = window.setTimeout(() => {
+      spinTimer = 0;
       spinning = false;
       elements.spinFoodWheel.disabled = false;
       elements.spinFoodWheel.textContent = "开始转";
@@ -150,6 +155,13 @@ export function createFoodWheelController({
   }
 
   function close() {
+    if (spinTimer) {
+      window.clearTimeout(spinTimer);
+      spinTimer = 0;
+      spinning = false;
+      elements.spinFoodWheel.disabled = false;
+      elements.spinFoodWheel.textContent = "开始转";
+    }
     if (elements.foodWheelDialog.open) elements.foodWheelDialog.close();
   }
 

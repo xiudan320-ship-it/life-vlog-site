@@ -63,6 +63,7 @@ const MEDIA_STATE_NAMES = [
   "mobileDiaryImageIndex",
   "mobileDiaryReplyToId",
   "mobileDiaryBackSwipeStart",
+  "globalMobileBackSwipeStart",
   "mobileDiaryImageSwipeStart",
   "mobileDiarySuppressImageClickUntil",
   "photoComments",
@@ -181,6 +182,7 @@ export function createMediaControllerAssembly({ elements, state, dependencies, h
     method,
     (...args) => {
       if (syncViewerMethods.has(method)) return photoViewerInstance?.[method]?.(...args) || false;
+      if (photoViewerInstance) return photoViewerInstance[method](...args);
       return loadPhotoViewer().then((controller) => controller[method](...args));
     },
   ])));

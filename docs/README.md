@@ -52,7 +52,6 @@
 | 发布任务 | 检查当前待发布变化 | `release-checklist.md` |
 | 调查历史回归 | 先搜索代码和 CHANGELOG | 必要时进入 `plans/` 或 `history/` |
 | 某个专项继续实施 | 确认专项名称 | 只读取对应 plan |
-| 黑暗传说独立开发交接 | 从现有 Web 版提取游戏、解耦账号云档并验收 | [移植交接单](plans/monster-standalone-handoff.md) |
 | 修改文档管理规则 | 定位规则来源 | `CHANGE_WORKFLOW.md` |
 
 ## 搜索范围

@@ -58,7 +58,12 @@ const browser = await chromium.launch({ headless: true });
 
 async function openFixturePage({ viewport, session = pseudoSession, fixtureOptions = {} } = {}) {
   const context = await browser.newContext({ viewport, serviceWorkers: "block" });
-  const fixture = createCloudflareApiFixture(fixtureOptions);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+  const seededUserIds = new Set([session?.user?.id || "fixture-user", ...(fixtureOptions.authUsers || []).map((u) => u?.id).filter(Boolean)]);
+  const resolvedFixtureOptions = fixtureOptions.moodDiaries
+    ? fixtureOptions
+    : { ...fixtureOptions, moodDiaries: [...seededUserIds].map((userId, idx) => ({ id: `fixture-today-mood-${idx}`, user_id: userId, diary_date: today, mood: "happy", content: "", tags: [] })) };
+  const fixture = createCloudflareApiFixture(resolvedFixtureOptions);
   await fixture.install(context);
   const page = await context.newPage();
   const errors = [];

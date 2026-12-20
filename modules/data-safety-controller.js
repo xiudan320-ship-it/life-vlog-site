@@ -202,16 +202,17 @@ export function createDataSafetyController({
         const images = getPhotoImages(photo);
         let changed = false;
         for (let index = 0; index < images.length && completed < limit; index += 1) {
-          if (images[index].thumbnail_path) continue;
+          if (images[index].thumbnail_path || !images[index].image_url || images[index].type === "video") continue;
           images[index] = await createThumbnailForExistingImage(images[index], `legacy-photo-${photo.id}-${index + 1}`, "photos");
           completed += 1;
           changed = true;
         }
         if (changed) {
-          await diaryRepository.updateOwned(photo.id, {
+          const { error } = await diaryRepository.updateOwned(photo.id, {
             note: composeDiaryStoredNote(getPlainNote(photo), images),
             updated_at: new Date().toISOString(),
           });
+          if (error) throw error;
         }
       }
       for (const item of state.secretItems.filter((entry) => entry.userId === state.session.user.id)) {
@@ -225,10 +226,11 @@ export function createDataSafetyController({
           changed = true;
         }
         if (changed) {
-          await secretRepository.updateOwnedItem(item.id, {
+          const { error } = await secretRepository.updateOwnedItem(item.id, {
             images,
             updated_at: new Date().toISOString(),
           });
+          if (error) throw error;
         }
       }
       await Promise.all([loadPhotos(), loadSecretItems()]);
@@ -297,7 +299,7 @@ export function createDataSafetyController({
       diagnosticRow("首屏可交互", interactiveMs ? `${interactiveMs} ms` : "等待采样", !interactiveMs || interactiveMs < 1800 ? "ok" : interactiveMs < 3200 ? "warn" : "bad", "当前设备本次打开的 DOM 可交互时间"),
       diagnosticRow("长列表负载", `${renderedCards} 个卡片`, renderedCards <= 40 ? "ok" : "warn", "屏幕外卡片已启用浏览器跳过渲染"),
       diagnosticRow("图片解码", pendingImages ? `${pendingImages} 张等待` : "已稳定", pendingImages < 6 ? "ok" : "warn", "手机首屏仅优先加载前两张日记图片"),
-      diagnosticRow("网络策略", connection?.saveData ? "省流量" : (connection?.effectiveType || "自动"), connection?.saveData ? "ok" : "ok", "移动端不会在后台预热后续原图"),
+      diagnosticRow("网络策略", connection?.saveData ? "省流量" : (connection?.effectiveType || "自动"), "ok", "移动端不会在后台预热后续原图"),
       diagnosticRow("同步防重", state.photosLoadPromise || state.notificationsLoadPromise || state.secretLoadPromise ? "同步中" : "空闲", "ok", "重复切页和前台恢复会复用同一次请求"),
     ].join("");
   }

@@ -44,9 +44,6 @@ const coreChunk = files.find((name) => name.startsWith("app-core-") && name.ends
 assert.ok(coreChunk, "shared startup chunk is missing");
 assert.ok(indexHtml.includes(`rel="modulepreload" crossorigin href="/assets/${coreChunk}"`), "startup chunk must preload in parallel with the shell entry");
 assert.ok(precacheUrls.includes(`assets/${coreChunk}`), "startup chunk missing from precache");
-const gameHtml = await readFile(join(dist, "monster.html"), "utf8");
-assert.ok(gameHtml.includes(`/assets/${coreChunk}`), "game must reuse the shared authentication chunk");
-assert.ok(!gameHtml.includes(`/assets/${js}`), "game must not import the host application entry");
 for (const feature of ["photo-editor-controller", "mobile-diary-controller", "photo-viewer-controller"]) {
   assert.ok(files.some((name) => name.startsWith(`${feature}-`) && name.endsWith(".js")), `dynamic feature chunk ${feature} is missing`);
   assert.ok(!precacheUrls.some((url) => url.includes(`/${feature}-`) && url.endsWith(".js")), `dynamic feature chunk ${feature} was included in the precache manifest`);
@@ -69,8 +66,7 @@ assert.ok((await readFile(join(dist, "assets", css), "utf8")).includes(".mobile-
 const generated = await readdir(join(dist, "assets", "generated"));
 assert.ok(generated.includes("maskable-512.png"), "maskable icon missing from dist");
 assert.ok(generated.includes("app-icon-512.png"), "PWA icon missing from dist");
-assert.ok(!precacheUrls.some((url) => /^\/?(?:monster(?:\/|\.html)|assets\/monster-)/.test(url)), "game resources leaked into home precache");
-const toolIconFiles = ["today-food.svg", "recipe.svg", "time-album.svg", "random-memory.svg", "library.svg", "secret-vault.svg", "message.svg", "monster.svg"];
+const toolIconFiles = ["today-food.svg", "recipe.svg", "time-album.svg", "random-memory.svg", "library.svg", "secret-vault.svg", "message.svg"];
 for (const toolIconFile of toolIconFiles) {
   assert.ok(await stat(join(dist, "assets", "tool-icons", toolIconFile)).then(() => true, () => false), `${toolIconFile} missing from dist`);
   assert.ok(precacheUrls.some((url) => url.replace(/^\/+/, "") === `assets/tool-icons/${toolIconFile}`), `${toolIconFile} missing from Workbox precache`);

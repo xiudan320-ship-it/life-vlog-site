@@ -37,11 +37,19 @@ export function createMediaCacheService({
     secretEntries: 0,
   });
 
+  const appShellCacheNames = [
+    "life-vlog-navigation",
+    "life-vlog-static-runtime",
+    "life-vlog-ui-images",
+  ];
+  const isWorkboxPrecache = (name) => String(name || "").startsWith("workbox-precache-");
+  const isAppShellCache = (name) =>
+    isWorkboxPrecache(name) ||
+    appShellCacheNames.includes(name) ||
+    String(name || "").startsWith(appCachePrefix);
+
   function isManagedCache(name) {
-    return (
-      String(name || "").startsWith(appCachePrefix) ||
-      mediaCacheNames.includes(name)
-    );
+    return isAppShellCache(name) || mediaCacheNames.includes(name);
   }
 
   function isVideoResponse(response, url) {
@@ -207,7 +215,9 @@ export function createMediaCacheService({
     if (!cacheStorage) return;
     const names = await cacheStorage.keys();
     await Promise.all(
-      names.filter(isManagedCache).map((name) => cacheStorage.delete(name))
+      names
+        .filter((name) => isManagedCache(name) && !isWorkboxPrecache(name))
+        .map((name) => cacheStorage.delete(name))
     );
   }
 

@@ -179,6 +179,10 @@ export function createWishlistController({
       setStatus("请输入完整的 http 或 https 图片链接。");
       return false;
     }
+    if (imagePreviewUrl) {
+      URL.revokeObjectURL(imagePreviewUrl);
+      imagePreviewUrl = "";
+    }
     imageLink = urls[0];
     removeImageRequested = false;
     elements.wishImageInput.value = "";

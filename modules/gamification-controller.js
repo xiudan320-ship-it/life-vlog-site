@@ -54,6 +54,9 @@ export function createGamificationController({
       buildArchive = archiveModule.buildCultivationArchive;
       dialogView = viewModule;
       return dialogView;
+    }).catch((error) => {
+      dialogModulesPromise = null;
+      throw error;
     });
     return dialogModulesPromise;
   }
@@ -577,10 +580,13 @@ export function createGamificationController({
         renderLevelDialog();
       });
     });
-    els.levelList.querySelectorAll("[data-level-achievement]").forEach((button) => {
+    const achievementButtons = els.levelList.querySelectorAll("[data-level-achievement]");
+    if (achievementButtons.length) {
       const badges = getCultivationArchive().badges;
-      button.addEventListener("click", () => openAchievementDetail(badges.find((badge) => badge.id === button.dataset.levelAchievement)));
-    });
+      achievementButtons.forEach((button) => {
+        button.addEventListener("click", () => openAchievementDetail(badges.find((badge) => badge.id === button.dataset.levelAchievement)));
+      });
+    }
     els.levelList.querySelector("[data-open-achievements]")?.addEventListener("click", () => {
       activeLevelSection = "achievements";
       renderLevelDialog();

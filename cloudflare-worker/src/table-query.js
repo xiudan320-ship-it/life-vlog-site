@@ -54,10 +54,14 @@ export function normalizeColumnValue(table, column, value) {
       : "available";
   }
   if (column === "type") {
-    return ["favorite", "comment", "reply", "diary", "thanks"].includes(value) ? value : "diary";
+    return ["favorite", "comment", "reply", "diary", "thanks", "wish", "shopping", "mood_reminder"].includes(value)
+      ? value
+      : "diary";
   }
   const nullableColumns = new Set([
     "last_login_date",
+    "today_experience_date",
+    "price",
     "planned_date",
     "completed_at",
     "responded_at",
@@ -93,6 +97,27 @@ export function denormalizeRow(table, row) {
     }
   }
   return next;
+}
+
+export function parseOrderSql(url, config) {
+  const rawOrders = url.searchParams.get("orders");
+  if (rawOrders !== null) {
+    let parsed;
+    try {
+      parsed = JSON.parse(rawOrders);
+    } catch {
+      badRequest("orders 必须是合法 JSON 数组。");
+    }
+    if (!Array.isArray(parsed)) badRequest("orders 必须是 JSON 数组。");
+    const clauses = parsed
+      .filter((entry) => entry && typeof entry === "object" && config.columns.includes(String(entry.column || "")))
+      .map((entry) => `${entry.column} ${entry.ascending === true ? "asc" : "desc"}`);
+    if (clauses.length) return clauses.join(", ");
+  }
+  const orderColumn = url.searchParams.get("order") || "created_at";
+  const orderDirection = url.searchParams.get("ascending") === "true" ? "asc" : "desc";
+  const safeOrder = config.columns.includes(orderColumn) ? orderColumn : "created_at";
+  return `${safeOrder} ${orderDirection}`;
 }
 
 export function parseFiltersFromUrl(url) {

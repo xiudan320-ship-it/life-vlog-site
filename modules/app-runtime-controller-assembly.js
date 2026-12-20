@@ -363,8 +363,6 @@ let dialogSecretSourceItem = null;
 let activeSecretDialogItem = null;
 let photoDialogBackdrop = null;
 let mobileDiaryImageViewerOpen = false;
-let toolDockDragState = null;
-let suppressToolDockClick = false;
 let activeVipLevel = 1;
 let weekendCloudAvailable = false;
 let anniversaryCloudAvailable = false;
@@ -420,8 +418,6 @@ const runtimeState = createRuntimeStateAccessors({
   mobileDiaryPhoto: { get: () => mobileDiaryPhoto, set: (value) => { mobileDiaryPhoto = value; } },
   mobileDiaryPage: { get: () => mobileDiaryPage, set: (value) => { mobileDiaryPage = value; } },
   diarySearchQuery: { get: () => diarySearchQuery, set: (value) => { diarySearchQuery = value; } },
-  toolDockDragState: { get: () => toolDockDragState, set: (value) => { toolDockDragState = value; } },
-  suppressToolDockClick: { get: () => suppressToolDockClick, set: (value) => { suppressToolDockClick = value; } },
   activePage: { get: () => activePage, set: (value) => { activePage = value; } },
   activeFilter: { get: () => activeFilter, set: (value) => { activeFilter = value; } },
   activeWishView: { get: () => activeWishView, set: (value) => { activeWishView = value; } },
@@ -456,6 +452,7 @@ const runtimeState = createRuntimeStateAccessors({
   mobileDiaryImageIndex: { get: () => mobileDiaryImageIndex, set: (value) => { mobileDiaryImageIndex = value; } },
   mobileDiaryReplyToId: { get: () => mobileDiaryReplyToId, set: (value) => { mobileDiaryReplyToId = value; } },
   mobileDiaryBackSwipeStart: { get: () => mobileDiaryBackSwipeStart, set: (value) => { mobileDiaryBackSwipeStart = value; } },
+  globalMobileBackSwipeStart: { get: () => globalMobileBackSwipeStart, set: (value) => { globalMobileBackSwipeStart = value; } },
   mobileDiaryImageSwipeStart: { get: () => mobileDiaryImageSwipeStart, set: (value) => { mobileDiaryImageSwipeStart = value; } },
   mobileDiarySuppressImageClickUntil: { get: () => mobileDiarySuppressImageClickUntil, set: (value) => { mobileDiarySuppressImageClickUntil = value; } },
   editingPhoto: { get: () => editingPhoto, set: (value) => { editingPhoto = value; } },
@@ -533,6 +530,8 @@ const shellRuntime = createShellControllerAssembly({
   core: {
     escapeHtml,
     slugify,
+    confirmAction,
+    syncPrimaryNavigation,
     getProfileAvatarUrl: (...args) => appServices.assetController.getProfileAvatarUrl(...args),
     getLocalDateKey,
     getPhotoOwnerId,
@@ -678,15 +677,6 @@ const {
   renderSettingsToolOrderPanel,
   renderSettingsSummary,
   renderSettingsAccountOverview,
-  ensureToolDockSortControls,
-  startToolDockPointer,
-  beginToolDockTouchSort,
-  beginToolDockDrag,
-  moveToolDockPointer,
-  finishToolDockPointer,
-  handleToolDockClick,
-  moveToolDockItem,
-  exitToolDockTouchSort,
   getMobileFeedLayoutKey,
   loadMobileFeedLayout,
   applyMobileFeedLayout,
@@ -973,7 +963,7 @@ const featureRuntime = createFeatureControllerAssembly({
     openNotificationsPanel,
     openThanksDialog: (...args) => openThanksDialog(...args),
     openPhoto,
-    refreshCacheInfo,
+    refreshCacheInfo: (...args) => refreshCacheInfo(...args),
     renderAccountAvatar,
     renderGallery,
     renderMobileDiaryComments,
@@ -984,7 +974,7 @@ const featureRuntime = createFeatureControllerAssembly({
     setSecretStatus,
     showMiniToast,
     synchronizeAccountData,
-    synchronizeAnniversaries,
+    synchronizeAnniversaries: (...args) => synchronizeAnniversaries(...args),
     synchronizeWeekendPlans,
     switchPage,
     updateCloudSyncStatus,
@@ -999,9 +989,9 @@ const featureRuntime = createFeatureControllerAssembly({
     loadTheme,
     normalizeThanksColor,
     applyTheme,
-    saveThanksColorPreference,
-    syncExistingPushSubscription,
-    renderFoodWheel,
+    saveThanksColorPreference: (...args) => saveThanksColorPreference(...args),
+    syncExistingPushSubscription: (...args) => syncExistingPushSubscription(...args),
+    renderFoodWheel: (...args) => renderFoodWheel(...args),
     openPushDestination: undefined,
     getTodayExperienceStorageKey,
     saveExperience,

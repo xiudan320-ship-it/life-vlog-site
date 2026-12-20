@@ -615,6 +615,7 @@ export function createDiaryFeedController({
           els.composer?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       });
+      state.galleryRenderSignature = nextSignature;
       updateFeedLoader(0);
       return;
     }

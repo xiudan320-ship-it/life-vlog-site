@@ -8,7 +8,9 @@ import AxeBuilder from "@axe-core/playwright";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const index = await readFile(resolve(root, "index.html"), "utf8");
-const overlay = index.slice(index.indexOf('<div class="mood-overlay" id="moodOverlay"'), index.indexOf('<dialog class="anniversary-dialog"'));
+const overlayStart = index.indexOf('<div class="mood-overlay" id="moodOverlay"');
+const overlayEnd = index.indexOf('</main>', overlayStart);
+const overlay = index.slice(overlayStart, overlayEnd);
 const output = resolve(root, "artifacts/mood-picker");
 await mkdir(output, { recursive: true });
 const css = ["styles.css", "styles/redesign-foundation.css", "styles/mood-diary.css", "styles/redesign-components.css", "styles/mood-entry-overlay.css"];
@@ -63,9 +65,19 @@ try {
     if (reducedMotion === "reduce") assert.ok(await page.locator(happy).evaluate((element) => parseFloat(getComputedStyle(element).transitionDuration) <= 0.001));
     await page.locator("#moodPickerOrbit img").evaluateAll(images => Promise.all(images.map(image => image.decode())));
     await page.screenshot({ path: resolve(output, `${width}-picker.png`) });
-    const drop = await center(page.locator(target));
+    const orbitBox = await page.locator("#moodPickerOrbit").boundingBox();
+    assert.ok(orbitBox);
+    const orbitCenter = { x: orbitBox.x + orbitBox.width / 2, y: orbitBox.y + orbitBox.height / 2 };
+    const from0 = await center(page.locator(happy));
+    const rx = from0.x - orbitCenter.x;
+    const ry = from0.y - orbitCenter.y;
+    const rLen = Math.hypot(rx, ry) || 1;
+    const ux = rx / rLen;
+    const uy = ry / rLen;
+    const outerRadius = Math.min(orbitBox.width, orbitBox.height) * 0.48;
+    const drop = { x: orbitCenter.x + ux * outerRadius, y: orbitCenter.y + uy * outerRadius };
     const from = await startDrag(page);
-    await page.mouse.move(from.x + 20, from.y + 25, { steps: 5 });
+    await page.mouse.move(from.x + 12, from.y + 12, { steps: 5 });
     await page.mouse.up();
     await inPicker(page);
     await startDrag(page);
@@ -78,9 +90,9 @@ try {
     await page.locator(happy).evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
 
     await startDrag(page);
-    const bounds = await page.locator(target).boundingBox();
-    await page.mouse.move(bounds.x + 2, bounds.y + 2, { steps: 8 });
-    assert.equal(await page.locator(`${target}.is-ready`).count(), 0, "the drop target uses its circular boundary");
+    const threshold = Math.min(orbitBox.width, orbitBox.height) * 0.37;
+    await page.mouse.move(orbitCenter.x + ux * (threshold - 10), orbitCenter.y + uy * (threshold - 10), { steps: 8 });
+    assert.equal(await page.locator(`${target}.is-ready`).count(), 0, "the outer drop ring uses its circular radial boundary");
     await page.mouse.up();
     await inPicker(page);
 

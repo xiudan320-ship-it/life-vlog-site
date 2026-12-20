@@ -1,6 +1,6 @@
 import { createMoodPickerDragController } from "./mood-picker-drag-controller.js";
 
-const PICKER_POSITIONS = [[50, 24], [68, 32], [76, 50], [68, 68], [50, 76], [32, 68], [24, 50], [32, 32]];
+const PICKER_POSITIONS = [[50, 20], [71, 29], [80, 50], [71, 71], [50, 80], [29, 71], [20, 50], [29, 29]];
 
 function text(documentTarget, tagName, value = "", className = "") {
   const element = documentTarget.createElement(tagName);

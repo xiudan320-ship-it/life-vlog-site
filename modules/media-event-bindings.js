@@ -348,9 +348,11 @@ export function bindMediaEvents({ elements, state, pageSize, controllers, vlogMo
   els.editMediaManager?.addEventListener("paste", handleEditImagePaste);
   els.deleteEditingPhoto.addEventListener("click", deletePhotoFromEditor);
   els.closeEditDialog.addEventListener("click", () => {
+    els.editDialog.close();
+  });
+  els.editDialog.addEventListener("close", () => {
     state.editingPhoto = null;
     resetEditImageState();
-    els.editDialog.close();
   });
   els.closeVipDialog.addEventListener("click", () => els.vipDialog.close());
   els.diaryFilterChips?.addEventListener("click", (event) => {
@@ -371,11 +373,6 @@ export function bindMediaEvents({ elements, state, pageSize, controllers, vlogMo
   els.diarySearchToggle?.addEventListener("click", () => {
     void import("./diary-search-controller.js").then(({ toggleDiarySearch }) => toggleDiarySearch(els));
   });
-  els.secretSearchInput?.addEventListener("input", () => {
-    state.secretSearchQuery = els.secretSearchInput.value;
-    renderSecretGallery();
-  });
-  els.secretCreateFolderButton?.addEventListener("click", createSecretFolder);
   els.clearDiarySearch?.addEventListener("click", () => {
     state.diarySearchQuery = "";
     state.visiblePhotoCount = pageSize;

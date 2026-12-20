@@ -125,6 +125,7 @@ export function createImageService({
             canvas.width = width;
             canvas.height = height;
             const context = canvas.getContext("2d");
+            if (!context) throw new Error("无法创建图片画布，请重试。");
             context.fillStyle = "#ffffff";
             context.fillRect(0, 0, width, height);
             if (rotatePortrait) {
@@ -180,12 +181,22 @@ export function createImageService({
       options.onAttempt?.(attempt);
       let retryDelay = 500 * 2 ** (attempt - 1);
       let response;
+      let timeoutCleanup = null;
+      let signal;
+      if (globalThis.AbortSignal?.timeout) {
+        signal = globalThis.AbortSignal.timeout(120_000);
+      } else if (globalThis.AbortController) {
+        const controller = new AbortController();
+        const timerId = globalThis.setTimeout(() => controller.abort(), 120_000);
+        signal = controller.signal;
+        timeoutCleanup = () => globalThis.clearTimeout(timerId);
+      }
       try {
         response = await fetchApi(`${normalizedEndpoint}/${path}`, {
           method: "POST",
           headers: { Authorization: `Bearer ${accessToken}`, ...(path === "copy" ? { "Content-Type": "application/json" } : {}) },
           body: makeBody(),
-          signal: AbortSignal.timeout(120_000),
+          ...(signal ? { signal } : {}),
         });
         const data = await response.json().catch(() => ({}));
         if (response.ok) return data;
@@ -193,8 +204,10 @@ export function createImageService({
         if (response.status < 500 && ![408, 429].includes(response.status)) throw lastError;
         retryDelay = getRetryDelay(response, attempt);
       } catch (error) {
-        if (response || (error?.name !== "TimeoutError" && !isNetworkError(error))) throw error;
+        if (response || (error?.name !== "TimeoutError" && error?.name !== "AbortError" && !isNetworkError(error))) throw error;
         lastError = error;
+      } finally {
+        timeoutCleanup?.();
       }
       if (attempt < 3) {
         if (response?.status === 429) options.onRetry?.(`限流，等待 ${Math.ceil(retryDelay / 1000)} 秒后自动继续…`);
@@ -231,9 +244,11 @@ export function createImageService({
         },
       });
       taskMap.set(taskId, { ...taskMap.get(taskId), state: "done" });
+      onTaskChanged(taskMap);
       return data;
     } catch (error) {
       taskMap.set(taskId, { ...taskMap.get(taskId), state: "failed" });
+      onTaskChanged(taskMap);
       throw error;
     } finally {
       globalThis.setTimeout(() => {

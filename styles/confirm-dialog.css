@@ -1,6 +1,6 @@
 .action-confirm-dialog {
   --confirm-surface: var(--lv-surface, var(--surface));
-  --confirm-surface-raised: var(--lv-surface-raised, var(--surface-soft));
+  --confirm-surface-raised: var(--surface);
   --confirm-ink: var(--lv-text, var(--ink));
   --confirm-muted: var(--lv-text-muted, var(--muted));
   --confirm-line: var(--lv-border, var(--line));

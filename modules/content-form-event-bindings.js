@@ -52,8 +52,10 @@ export function bindContentFormEvents({ elements, state, controllers }) {
   } = controllers.weekend;
   const {
     addSecretImageLinks,
+    createSecretFolder,
     getImageFilesFromClipboard,
     handleSecretPaste,
+    renderSecretGallery,
     renderSecretLinkedPhotoOptions,
     saveSecretItem,
     setSecretExpanded,
@@ -218,4 +220,9 @@ export function bindContentFormEvents({ elements, state, controllers }) {
     }
   });
   listen(els.secretForm, "submit", saveSecretItem);
+  listen(els.secretSearchInput, "input", () => {
+    state.secretSearchQuery = els.secretSearchInput.value;
+    renderSecretGallery();
+  });
+  listen(els.secretCreateFolderButton, "click", createSecretFolder);
 }

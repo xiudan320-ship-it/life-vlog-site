@@ -28,6 +28,7 @@ class CloudflareQueryBuilder {
     this.filters = [];
     this.orderColumn = "created_at";
     this.ascending = false;
+    this.orders = [];
     this.limitCount = 500;
     this.offsetCount = 0;
     this.singleMode = false;
@@ -86,8 +87,12 @@ class CloudflareQueryBuilder {
   }
 
   order(column, options = {}) {
-    this.orderColumn = column;
-    this.ascending = Boolean(options.ascending);
+    const ascending = Boolean(options.ascending);
+    if (!this.orders.length) {
+      this.orderColumn = column;
+      this.ascending = ascending;
+    }
+    this.orders.push({ column, ascending });
     return this;
   }
 
@@ -121,6 +126,7 @@ class CloudflareQueryBuilder {
           ascending: String(this.ascending),
           limit: String(this.limitCount),
           offset: String(this.offsetCount),
+          ...(this.orders.length > 1 ? { orders: JSON.stringify(this.orders) } : {}),
         });
         payload = await this.request(
           `/api/table/${encodeURIComponent(this.table)}?${params}`
@@ -208,14 +214,17 @@ export function createCloudflareBackend({
     try {
       const db = await openBackupDb();
       if (!db) return null;
-      const value = await new Promise((resolve, reject) => {
-        const transaction = db.transaction(backupStore, "readonly");
-        const request = transaction.objectStore(backupStore).get(authKey);
-        request.onsuccess = () => resolve(request.result || null);
-        request.onerror = () => reject(request.error);
-      });
-      db.close();
-      return value?.access_token && value?.user?.id ? value : null;
+      try {
+        const value = await new Promise((resolve, reject) => {
+          const transaction = db.transaction(backupStore, "readonly");
+          const request = transaction.objectStore(backupStore).get(authKey);
+          request.onsuccess = () => resolve(request.result || null);
+          request.onerror = () => reject(request.error);
+        });
+        return value?.access_token && value?.user?.id ? value : null;
+      } finally {
+        db.close();
+      }
     } catch {
       return null;
     }
@@ -368,12 +377,15 @@ export function createCloudflareBackend({
         !Number.isFinite(expiresAt) ||
         expiresAt <= Date.now() + SESSION_REFRESH_WINDOW_MS);
     if (shouldRefreshStoredSession && isCurrentSession(activeSession, capturedGeneration)) {
+      const nextExpiresAt = new Date(Date.now() + SESSION_ROLLING_DAYS * 86400 * 1000).toISOString();
       const nextSession = {
         ...activeSession,
-        expires_at: new Date(Date.now() + SESSION_ROLLING_DAYS * 86400 * 1000).toISOString(),
+        expires_at: nextExpiresAt,
       };
       delete nextSession.offline_only;
       if (isCurrentSession(activeSession, capturedGeneration)) {
+        activeSession.expires_at = nextExpiresAt;
+        delete activeSession.offline_only;
         ignoreBackupFailure(writeSession(nextSession));
       }
     }

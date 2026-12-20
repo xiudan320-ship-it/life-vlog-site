@@ -4,6 +4,12 @@ import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkFirst, StaleWhileRevalidate } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 
+const R2_PUBLIC_ORIGIN = "https://pub-47959f26cde042c3b37bc0f8f3f441ce.r2.dev";
+const OFFLINE_MEDIA_CACHES = [
+  "life-vlog-diary-image-cache",
+  "life-vlog-secret-media-cache",
+];
+
 clientsClaim();
 cleanupOutdatedCaches();
 
@@ -27,14 +33,41 @@ registerRoute(({ request }) => request.mode === "navigate", async ({ event, requ
 
 precacheAndRoute(self.__WB_MANIFEST);
 
-registerRoute(({ request }) => request.destination === "script" || request.destination === "style", new CacheFirst({
-  cacheName: "life-vlog-static-runtime",
-  plugins: [new ExpirationPlugin({ maxEntries: 120, maxAgeSeconds: 31536000 })],
-}));
-registerRoute(({ request }) => request.destination === "image" && request.url.startsWith(self.location.origin), new StaleWhileRevalidate({
-  cacheName: "life-vlog-ui-images",
-  plugins: [new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 2592000 })],
-}));
+registerRoute(
+  ({ request, url }) =>
+    url.origin === self.location.origin &&
+    url.pathname.startsWith("/assets/") &&
+    (request.destination === "script" || request.destination === "style"),
+  new CacheFirst({
+    cacheName: "life-vlog-static-runtime",
+    plugins: [new ExpirationPlugin({ maxEntries: 120, maxAgeSeconds: 31536000 })],
+  }),
+);
+
+registerRoute(
+  ({ request, url }) => request.destination === "image" && url.origin === self.location.origin,
+  new StaleWhileRevalidate({
+    cacheName: "life-vlog-ui-images",
+    plugins: [new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 2592000 })],
+  }),
+);
+
+// Serve previously downloaded diary/secret offline R2 images from CacheStorage
+// so offline browsing actually hits the caches populated by offline-cache-controller.
+registerRoute(
+  ({ request, url }) =>
+    request.method === "GET" &&
+    url.origin === R2_PUBLIC_ORIGIN &&
+    (request.destination === "image" || request.destination === ""),
+  async ({ request }) => {
+    for (const cacheName of OFFLINE_MEDIA_CACHES) {
+      const cache = await caches.open(cacheName);
+      const cached = await cache.match(request.url, { ignoreVary: true });
+      if (cached) return cached;
+    }
+    return fetch(request);
+  },
+);
 
 self.addEventListener("install", () => {});
 self.addEventListener("message", (event) => {

@@ -161,7 +161,7 @@ export function createOfflineCacheController({
           cacheNames.diary,
           collectDiaryUrls(diaryItemLimit),
           loadCapacityMb("diary", userId) * 1024 * 1024,
-          explicit ? 40 : Number.POSITIVE_INFINITY
+          explicit ? Number.POSITIVE_INFINITY : 12
         )
       );
     }

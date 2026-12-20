@@ -1101,6 +1101,9 @@ async function runTodayMoodQuickAdd() {
   try {
     await page.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
     await waitForTodayMoodOverview(page);
+    await page.waitForSelector("#moodOverlay:not([hidden]) #moodPickerPanel:not([hidden])", { state: "visible", timeout: 30000 });
+    await page.click("#moodOverlayClose");
+    await page.waitForSelector("#moodOverlay[hidden]", { state: "attached", timeout: 30000 });
     const ownerSeat = page.locator('[data-today-mood-user="fixture-user"]');
     assert.equal(await ownerSeat.locator(".today-mood-seat-note").textContent(), "添加心情");
     const initialUrl = page.url();
@@ -1187,11 +1190,19 @@ async function runMoodDiaryFlow(viewport, label) {
     const dragChoice = page.locator('#moodPickerOrbit [data-mood="calm"]');
     await dragChoice.scrollIntoViewIfNeeded();
     const choiceBox = await dragChoice.boundingBox();
-    const dropBox = await page.locator(".mood-picker-center").boundingBox();
-    await page.mouse.move(choiceBox.x + choiceBox.width / 2, choiceBox.y + choiceBox.height / 2);
+    const orbitBox = await page.locator("#moodPickerOrbit").boundingBox();
+    const orbitCenterX = orbitBox.x + orbitBox.width / 2;
+    const orbitCenterY = orbitBox.y + orbitBox.height / 2;
+    const startX = choiceBox.x + choiceBox.width / 2;
+    const startY = choiceBox.y + choiceBox.height / 2;
+    const vx = startX - orbitCenterX;
+    const vy = startY - orbitCenterY;
+    const vLen = Math.hypot(vx, vy) || 1;
+    const dropRadius = Math.min(orbitBox.width, orbitBox.height) * 0.48;
+    await page.mouse.move(startX, startY);
     await page.mouse.down();
-    await page.mouse.move(dropBox.x + dropBox.width / 2, dropBox.y + dropBox.height / 2, { steps: 12 });
-    assert.equal(await page.locator(".mood-picker-center.is-ready").count(), 1, `${label} drag must reach the center before selecting`);
+    await page.mouse.move(orbitCenterX + (vx / vLen) * dropRadius, orbitCenterY + (vy / vLen) * dropRadius, { steps: 12 });
+    assert.equal(await page.locator(".mood-picker-center.is-ready").count(), 1, `${label} drag must reach the outer ring before selecting`);
     const readsBeforeSave = moodReadCount(fixture);
     await page.mouse.up();
     await page.waitForSelector("#moodOverlay[hidden]", { state: "attached" });

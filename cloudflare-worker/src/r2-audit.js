@@ -7,14 +7,14 @@ const REFERENCE_QUERIES = [
   "select note from weekend_plans",
   "select images from wardrobe_items",
   "select cover_image, cover_path, images from secret_items",
-  "select images from library_documents",
+  "select content, images from library_documents",
   "select payload from trash_items",
 ];
 
 const SYSTEM_PREFIXES = ["system-backups/"];
 const RECENT_UPLOAD_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-function decodeStoredText(value) {
+function decodeSafe(value) {
   let text = String(value ?? "");
   for (let index = 0; index < 2; index += 1) {
     try {
@@ -29,14 +29,15 @@ function decodeStoredText(value) {
 }
 
 function normalizeKey(value) {
-  const key = String(value || "").replace(/^r2:/, "").replace(/^\/+/, "");
-  if (!key || key.includes("..")) return "";
-  return key;
+  const cleaned = decodeSafe(String(value || "").split(/[?#]/, 1)[0])
+    .replace(/^r2:/, "")
+    .replace(/^\/+/, "");
+  if (!cleaned || cleaned.includes("..")) return "";
+  return cleaned;
 }
 
-function collectKeysFromValue(value, publicBaseUrl, keys) {
-  const text = decodeStoredText(value);
-  for (const match of text.matchAll(/r2:([^"'\\\s,}\]]+)/g)) {
+function scanTextForKeys(text, publicBaseUrl, keys) {
+  for (const match of text.matchAll(/r2:([^"'\\\s,}\])]+)/g)) {
     const key = normalizeKey(match[1]);
     if (key) keys.add(key);
   }
@@ -48,10 +49,34 @@ function collectKeysFromValue(value, publicBaseUrl, keys) {
     if (start === -1) break;
     const keyStart = start + publicBaseUrl.length;
     const remainder = text.slice(keyStart);
-    const end = remainder.search(/["'\\\s,}\]]/);
-    const key = normalizeKey(end === -1 ? remainder : remainder.slice(0, end));
+    const end = remainder.search(/["'\\\s,}\])]/);
+    const rawKey = end === -1 ? remainder : remainder.slice(0, end);
+    const key = normalizeKey(rawKey);
     if (key) keys.add(key);
     offset = keyStart + Math.max(1, end === -1 ? remainder.length : end);
+  }
+}
+
+export function collectKeysFromValue(value, publicBaseUrl, keys) {
+  const raw = String(value ?? "");
+  if (!raw) return;
+  scanTextForKeys(raw, publicBaseUrl, keys);
+
+  // Decode embedded metadata comments (<!--life-vlog-...:<encoded-json>-->) individually
+  // so an ordinary '%' in user prose never breaks decoding of embedded media payloads.
+  for (const match of raw.matchAll(/<!--life-vlog-[a-z-]+:([^-]+)-->/g)) {
+    const decoded = decodeSafe(match[1]);
+    if (decoded && decoded !== match[1]) {
+      scanTextForKeys(decoded, publicBaseUrl, keys);
+    }
+  }
+
+  // Handle direct fully-encoded strings (e.g. legacy note payloads without comment wrapper).
+  if (raw.includes("%3A") || raw.includes("%2F")) {
+    const decoded = decodeSafe(raw);
+    if (decoded && decoded !== raw) {
+      scanTextForKeys(decoded, publicBaseUrl, keys);
+    }
   }
 }
 

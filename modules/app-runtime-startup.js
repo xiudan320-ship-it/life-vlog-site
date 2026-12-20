@@ -44,7 +44,6 @@ export function startAppRuntime(runtime) {
     showToast: (...args) => showMiniToast?.(...args),
   });
 
-  registerAppShellWorker();
   updateDiarySearchUi();
   renderFoodWheel();
   initializeFeedObserver();
@@ -72,7 +71,9 @@ export function startAppRuntime(runtime) {
   });
   performanceDiagnosticsView.render();
   pwaInstallController.initialize();
-  void pwaUpdateController.initialize();
+  void pwaUpdateController.initialize().then((registered) => {
+    if (!registered) registerAppShellWorker();
+  });
   const initialRoute = parseRoute(window.location);
   setActivePage?.(initialRoute.page);
   let userScrolledDuringBoot = false;

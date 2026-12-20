@@ -104,14 +104,13 @@ export function createWardrobeController({
     setStatus(items.length ? "正在同步衣柜…" : "正在打开衣柜…");
     render();
     try {
-      const [itemResult, locationResult, logResult] = await Promise.all([
+      const [itemResult, locationResult] = await Promise.all([
         repository.listItems(),
         repository.listLocations(),
-        repository.listWearLogs(),
       ]);
       items = (resultData(itemResult, []) || []).map(normalizeItem);
       locations = resultData(locationResult, []) || [];
-      wearLogs = resultData(logResult, []) || [];
+      wearLogs = [];
       loaded = true;
       loadState = "ready";
       saveCache();
@@ -259,6 +258,9 @@ export function createWardrobeController({
     saveButton.disabled = true;
     statusLine.textContent = "正在整理照片…";
     try {
+      const formData = new FormData(form);
+      const itemName = String(formData.get("name") || "").trim();
+      if (!itemName) throw new Error("请给这件衣服起个名字。");
       const uploaded = [];
       const total = pendingFiles.length + pendingUrls.length;
       let current = 0;
@@ -274,10 +276,9 @@ export function createWardrobeController({
         const media = await importUrl(pending.url, `wardrobe-link-${Date.now()}-${current}`);
         uploaded.push(normalizeImage({ image_url: media.url, image_path: `r2:${media.key}`, thumbnail_url: media.url, role: pending.role }, editorImages.length + uploaded.length));
       }
-      const formData = new FormData(form);
       const images = [...editorImages, ...uploaded];
       const record = {
-        name: String(formData.get("name") || "").trim(),
+        name: itemName,
         item_type: formData.get("item_type") || "item",
         category: formData.get("category") || "上装",
         wearer_user_id: formData.get("wearer_user_id") || null,
@@ -292,14 +293,13 @@ export function createWardrobeController({
         images,
         updated_at: new Date().toISOString(),
       };
-      if (!record.name) throw new Error("请给这件衣服起个名字。");
       const result = activeItem
         ? await repository.updateItem(activeItem.id, record)
         : await repository.insertItem({ id: uid(), ...record, is_favorite: false, wear_count: 0, created_at: new Date().toISOString() });
       const saved = normalizeItem(resultData(result, activeItem ? { ...activeItem, ...record } : record));
       if (activeItem) items = items.map((item) => item.id === activeItem.id ? saved : item);
       else items.unshift(saved);
-      for (const path of removedPaths) await deleteAsset(path).catch(() => {});
+      for (const path of [...new Set(removedPaths.filter(Boolean))]) await deleteAsset(path).catch(() => {});
       saveCache();
       render();
       editor.close();
@@ -342,7 +342,7 @@ export function createWardrobeController({
 
   async function recordWear(item) {
     const now = new Date();
-    const wornOn = now.toISOString().slice(0, 10);
+    const wornOn = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const [logResult, updateResult] = await Promise.all([
       repository.insertWearLog({ id: uid(), wardrobe_item_id: item.id, worn_on: wornOn, note: "" }),
       repository.updateItem(item.id, { wear_count: item.wear_count + 1, last_worn_at: now.toISOString(), updated_at: now.toISOString() }),

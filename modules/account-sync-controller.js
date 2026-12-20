@@ -85,10 +85,12 @@ export function createAccountSyncController({
     state.familyMemberMap = new Map();
     if (!state.cloudDb || !state.session) return;
   
+    const currentUserId = state.session.user.id;
     const [membersResult, invitationsResult] = await Promise.all([
       state.cloudDb.rpc("get_my_family_members"),
       state.cloudDb.rpc("get_my_family_invitations"),
     ]);
+    if (!state.session || state.session.user.id !== currentUserId) return;
     if (membersResult.error || invitationsResult.error) {
       const error = membersResult.error || invitationsResult.error;
       if (!isMissingCloudSchema(error)) {
@@ -164,25 +166,8 @@ export function createAccountSyncController({
       });
       if (error) throw error;
   
-      let cloudPlans = data || [];
-      const localPlans = loadWeekendPlans();
-      const cloudIds = new Set(cloudPlans.map((plan) => plan.id));
-      const missingLocalPlans = localPlans.filter(
-        (plan) => (!plan.userId || plan.userId === userId) && !cloudIds.has(plan.id)
-      );
-      if (missingLocalPlans.length) {
-        const { error: migrateError } = await householdRepository.upsert(
-          "weekend_plans",
-          missingLocalPlans.map((plan) => weekendToCloudRow(plan, userId)),
-        );
-        if (migrateError) throw migrateError;
-        const refreshed = await householdRepository.list("weekend_plans", {
-          order: [{ column: "plan_date", ascending: true }],
-        });
-        if (refreshed.error) throw refreshed.error;
-        cloudPlans = refreshed.data || [];
-      }
-  
+      if (!state.session || state.session.user.id !== userId) return;
+      const cloudPlans = data || [];
       state.weekendCloudAvailable = true;
       state.weekendPlans = cloudPlans.map(weekendFromCloudRow);
       saveWeekendPlans();
@@ -203,7 +188,7 @@ export function createAccountSyncController({
   
     const userId = state.session.user.id;
     const displayName = getSessionDisplayName();
-    state.cloudSyncInFlight = (async () => {
+    const syncPromise = (async () => {
       try {
         await loadFamilyContext();
         const [profileResult, recipesResult, wishesResult, shoppingResult] = await Promise.all([
@@ -364,6 +349,7 @@ export function createAccountSyncController({
           { select: "*", single: true }
         );
         if (profileError) throw profileError;
+        if (!state.session || state.session.user.id !== userId) return;
   
         const familyAvatarProfile = state.familyMemberMap.get(userId) || {};
         const syncedAvatarProfile = {
@@ -429,10 +415,12 @@ export function createAccountSyncController({
           },
           preferredDisplayName
         );
-        localStorage.setItem(
-          getTodayExperienceStorageKey(userId),
-          JSON.stringify({ date: state.accountProfile.todayExperienceDate, amount: state.accountProfile.todayExperienceAmount })
-        );
+        try {
+          localStorage.setItem(
+            getTodayExperienceStorageKey(userId),
+            JSON.stringify({ date: state.accountProfile.todayExperienceDate, amount: state.accountProfile.todayExperienceAmount })
+          );
+        } catch {}
         saveRecipes();
         saveFoodOptionsCache(userId);
   
@@ -449,9 +437,12 @@ export function createAccountSyncController({
         renderWishes();
         renderShopping();
         renderFoodWheel();
-        await synchronizeWeekendPlans(userId);
-        await synchronizeAnniversaries(userId);
-        await loadGratitudeNotes();
+        await Promise.all([
+          synchronizeWeekendPlans(userId),
+          synchronizeAnniversaries(userId),
+          loadGratitudeNotes(),
+        ]);
+        if (!state.session || state.session.user.id !== userId) return;
         state.galleryRenderSignature = "";
         renderGallery();
         await loadSecretItems();
@@ -477,11 +468,11 @@ export function createAccountSyncController({
           setGlobalStatus(`云同步失败：${error.message || "请稍后重试"}`);
         }
       } finally {
-        state.cloudSyncInFlight = null;
+        if (state.cloudSyncInFlight === syncPromise) state.cloudSyncInFlight = null;
       }
     })();
-  
-    return state.cloudSyncInFlight;
+    state.cloudSyncInFlight = syncPromise;
+    return syncPromise;
   }
   
   function updateCloudSyncStatus() {

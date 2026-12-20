@@ -34,7 +34,7 @@ export default defineConfig({
     sourcemap: false,
     minify: "terser",
     rollupOptions: {
-      input: { index: "index.html", monster: "monster.html" },
+      input: { index: "index.html" },
       output: {
         manualChunks(id) {
           // Both HTML entries reuse authentication. Keep the shell's initial
@@ -71,10 +71,6 @@ export default defineConfig({
     injectManifest: {
       globPatterns: ["**/*.{js,css,html,webmanifest,png,webp,svg}"],
       globIgnores: [
-        "monster/**",
-        "monster.html",
-        "**/monster-*.js",
-        "**/monster-*.css",
         "manifest.webmanifest",
         "**/*-route-*.js",
         "**/*-route-*.css",

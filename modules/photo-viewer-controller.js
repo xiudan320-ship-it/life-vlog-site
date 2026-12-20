@@ -599,7 +599,7 @@ export function createPhotoViewerController({
     els.dialogImage.style.transition = "transform 140ms ease, opacity 140ms ease";
     els.dialogImage.style.transform = `translate3d(${deltaX < 0 ? "-36vw" : "36vw"}, 0, 0)`;
     els.dialogImage.style.opacity = "0.55";
-    window.setTimeout(() => moveDialogImage(deltaX < 0 ? 1 : -1, true), 120);
+    window.setTimeout(() => { if (els.dialog?.open) moveDialogImage(deltaX < 0 ? 1 : -1, true); }, 120);
   }
   
   function cancelDialogSwipe() {

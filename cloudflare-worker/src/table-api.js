@@ -12,6 +12,7 @@ import {
   hasEmptyInFilter,
   normalizeColumnValue,
   parseFiltersFromUrl,
+  parseOrderSql,
   prepareUpsertRows,
   readCanonicalRows,
   sanitizeRowForTable,
@@ -62,14 +63,13 @@ async function handlePublicPhotoList(request, env) {
   const filters = validateFilters(config, parseFiltersFromUrl(url)).filter((filter) => filter.column !== "is_public");
   const values = [];
   const clauses = ["is_public = 1", ...buildFilterSql(config, filters, values)];
-  const orderColumn = url.searchParams.get("order") || "created_at";
-  const orderDirection = url.searchParams.get("ascending") === "true" ? "asc" : "desc";
-  const safeOrder = config.columns.includes(orderColumn) ? orderColumn : "created_at";
+  const orderSql = parseOrderSql(url, config);
   const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit")) || 500));
+  const offset = Math.min(500000, Math.max(0, Number(url.searchParams.get("offset")) || 0));
   const rows = await env.DB.prepare(
-    `select * from photos where ${clauses.join(" and ")} order by ${safeOrder} ${orderDirection} limit ?`
+    `select * from photos where ${clauses.join(" and ")} order by ${orderSql} limit ? offset ?`
   )
-    .bind(...values, limit)
+    .bind(...values, limit, offset)
     .all();
   return jsonResponse(request, env, { data: (rows.results || []).map((row) => denormalizeRow("photos", row)) });
 }
@@ -159,13 +159,11 @@ async function handleTableApi(request, env, user, table) {
       ...(await buildScopeSql(env, table, config, user, values, false, getFamilyUserIds)),
       ...buildFilterSql(config, filters, values),
     ];
-    const orderColumn = url.searchParams.get("order") || "created_at";
-    const orderDirection = url.searchParams.get("ascending") === "true" ? "asc" : "desc";
-    const safeOrder = config.columns.includes(orderColumn) ? orderColumn : "created_at";
+    const orderSql = parseOrderSql(url, config);
     const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit")) || 500));
     const offset = Math.min(500000, Math.max(0, Number(url.searchParams.get("offset")) || 0));
     const rows = await env.DB.prepare(
-      `select * from ${table} where ${clauses.join(" and ")} order by ${safeOrder} ${orderDirection} limit ? offset ?`
+      `select * from ${table} where ${clauses.join(" and ")} order by ${orderSql} limit ? offset ?`
     )
       .bind(...values, limit, offset)
       .all();

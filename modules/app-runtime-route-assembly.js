@@ -345,7 +345,7 @@ export function createAppRouteRuntime({
     collectSecretOfflineMediaUrls,
     collectDiaryOfflineMediaUrls,
     cacheOfflineMedia,
-    clear: clearOfflineCache,
+    clearAppCache: clearOfflineCache,
     refreshCacheInfo,
     getAppCacheStats: getFeatureCacheStats,
   } = offlineCacheActions;
@@ -724,6 +724,10 @@ export function createAppRouteRuntime({
     controllers: {
       auth: authController,
       wardrobe: wardrobeController,
+      recipe: recipeController,
+      wishlist: wishlistController,
+      shopping: shoppingController,
+      weekend: weekendController,
       secretPin: secretPinController,
       lifecycle: appLifecycleController,
     },

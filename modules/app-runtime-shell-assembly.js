@@ -315,7 +315,7 @@ export function createShellControllerAssembly({
 
   const toolDockController = createToolDockController({
     elements,
-    state: view(state, ["session", "toolDockDragState", "suppressToolDockClick"]),
+    state: view(state, ["session"]),
     preferenceStore: services.preferenceStore,
     constants: {
       toolDockOrderKey: config.toolDockOrderKey,
@@ -335,15 +335,6 @@ export function createShellControllerAssembly({
     applyToolDockOrder,
     renderSettingsToolOrderPanel,
     renderSettingsAccountOverview,
-    ensureToolDockSortControls,
-    startToolDockPointer,
-    beginToolDockTouchSort,
-    beginToolDockDrag,
-    moveToolDockPointer,
-    finishToolDockPointer,
-    handleToolDockClick,
-    moveToolDockItem,
-    exitToolDockTouchSort,
   } = toolDockController;
 
   const layoutSettingsController = createLayoutSettingsController({

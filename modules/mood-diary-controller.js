@@ -194,7 +194,13 @@ export function createMoodDiaryController({ elements, repository, overlayControl
     try {
       const rows = await repository.listHistory({ limit: HISTORY_PAGE_SIZE, offset });
       if (requestId !== listRequestId) return;
-      state.listEntries = force ? rows : [...state.listEntries, ...rows];
+      const merged = force ? rows : [...state.listEntries, ...rows];
+      const seenIds = new Set();
+      state.listEntries = merged.filter((entry) => {
+        if (!entry?.id || seenIds.has(entry.id)) return false;
+        seenIds.add(entry.id);
+        return true;
+      });
       state.listOffset = offset + rows.length;
       state.listHasMore = rows.length === HISTORY_PAGE_SIZE;
       state.listInitialized = true;
@@ -285,13 +291,22 @@ export function createMoodDiaryController({ elements, repository, overlayControl
     const affectsCurrentMonth = state.currentMonthKey === affectedMonthKey;
     if (type === "delete") {
       if (affectsCurrentMonth) state.monthEntries = state.monthEntries.filter((item) => !matches(item));
-      if (state.listInitialized) state.listEntries = state.listEntries.filter((item) => !matches(item));
+      if (state.listInitialized) {
+        const previousLength = state.listEntries.length;
+        state.listEntries = state.listEntries.filter((item) => !matches(item));
+        if (state.listEntries.length < previousLength) state.listOffset = Math.max(0, state.listOffset - 1);
+      }
     } else {
       if (affectsCurrentMonth) state.monthEntries = [normalized, ...state.monthEntries.filter((item) => !matches(item))];
-      if (state.listInitialized) state.listEntries = [normalized, ...state.listEntries.filter((item) => !matches(item))];
+      if (state.listInitialized) {
+        const existed = state.listEntries.some(matches);
+        state.listEntries = [normalized, ...state.listEntries.filter((item) => !matches(item))];
+        if (!existed) state.listOffset += 1;
+      }
     }
     rebuild();
     if (affectsCurrentMonth) moodCache.writeMonth(state.currentUserId, state.currentMonthKey, state.monthEntries);
+    else moodCache.removeMonth?.(state.currentUserId, affectedMonthKey);
     state.monthRenderReason = affectsCurrentMonth ? "mutation" : "passive";
     state.changedEntryId = affectsCurrentMonth ? normalized.id : "";
     render();

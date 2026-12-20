@@ -48,7 +48,7 @@ for (const origin of [productionOrigin, previewOrigin, ...localOrigins]) {
 for (const origin of ["https://unknown.example", "http://127.0.0.1:9999"]) {
   const unknown = await request(origin, "/health");
   assert.equal(unknown.status, 200, `${origin} health status`);
-  assert.equal(unknown.headers.get("Access-Control-Allow-Origin"), "null", `${origin} must not be allowed`);
+  assert.equal(unknown.headers.get("Access-Control-Allow-Origin"), null, `${origin} must not be allowed`);
   assert.notEqual(unknown.headers.get("Access-Control-Allow-Origin"), "*", "wildcard CORS is forbidden");
   assert.equal(unknown.headers.get("Vary"), "Origin", `${origin} Vary`);
 }

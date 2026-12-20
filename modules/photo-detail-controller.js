@@ -389,7 +389,7 @@ export function createPhotoDetailController({
     state.dialogRandomMode = Boolean(options.randomMode);
     state.activeSecretDialogItem = null;
     state.dialogSecretSourceItem = options.secretSourceItem || null;
-    els.dialog.classList.remove("no-comments-dialog", "secret-image-dialog", "mobile-page-dialog", "secret-image-fullscreen", "diary-detail-dialog", "diary-image-fullscreen", "wish-detail-dialog", "wish-detail-no-image");
+    els.dialog.classList.remove("no-comments-dialog", "secret-image-dialog", "mobile-page-dialog", "secret-image-fullscreen", "diary-detail-dialog", "diary-image-fullscreen", "wish-detail-dialog", "wish-detail-no-image", "weekend-image-dialog");
     els.dialog.classList.add("diary-detail-dialog");
     if (els.wishDialogFeedback) {
       els.wishDialogFeedback.hidden = true;
@@ -420,10 +420,16 @@ export function createPhotoDetailController({
     try {
       await renderDialogMedia();
     } catch {
-      if (openToken === dialogOpenToken) setGlobalStatus("图片查看器加载失败，请重试。");
+      if (openToken === dialogOpenToken) {
+        unlockDialogBackgroundScroll();
+        setGlobalStatus("图片查看器加载失败，请重试。");
+      }
       return;
     }
-    if (openToken !== dialogOpenToken || state.activeDialogPhoto !== photo) return;
+    if (openToken !== dialogOpenToken || state.activeDialogPhoto !== photo) {
+      if (!els.dialog.open) unlockDialogBackgroundScroll();
+      return;
+    }
     void loadPhotoComments(photo.id);
     if (isMobileViewport()) {
       els.dialog.classList.add("mobile-page-dialog");
@@ -447,7 +453,7 @@ export function createPhotoDetailController({
     state.dialogRandomMode = false;
     state.activeSecretDialogItem = null;
     state.dialogSecretSourceItem = null;
-    els.dialog.classList.remove("mobile-page-dialog", "secret-image-dialog", "secret-image-fullscreen", "diary-detail-dialog", "diary-image-fullscreen", "wish-detail-no-image");
+    els.dialog.classList.remove("mobile-page-dialog", "secret-image-dialog", "secret-image-fullscreen", "diary-detail-dialog", "diary-image-fullscreen", "wish-detail-no-image", "weekend-image-dialog");
     els.dialog.classList.add("no-comments-dialog", "wish-detail-dialog");
     document.body.classList.remove("mobile-dialog-open");
     state.photoComments = [];
@@ -470,10 +476,16 @@ export function createPhotoDetailController({
     try {
       await renderDialogMedia();
     } catch {
-      if (openToken === dialogOpenToken) setGlobalStatus("图片查看器加载失败，请重试。");
+      if (openToken === dialogOpenToken) {
+        unlockDialogBackgroundScroll();
+        setGlobalStatus("图片查看器加载失败，请重试。");
+      }
       return;
     }
-    if (openToken !== dialogOpenToken || state.activeDialogPhoto !== null) return;
+    if (openToken !== dialogOpenToken || state.activeDialogPhoto !== null) {
+      if (!els.dialog.open) unlockDialogBackgroundScroll();
+      return;
+    }
     els.dialog.scrollTop = 0;
     showPhotoDialogPreservingScroll();
   }
@@ -487,7 +499,10 @@ export function createPhotoDetailController({
     state.activeDialogPhoto = null;
     state.activeSecretDialogItem = null;
     state.dialogSecretSourceItem = null;
-    els.dialog.classList.remove("mobile-page-dialog", "secret-image-dialog", "secret-image-fullscreen");
+    els.dialog.classList.remove("mobile-page-dialog", "secret-image-dialog", "secret-image-fullscreen", "diary-detail-dialog", "diary-image-fullscreen", "wish-detail-dialog", "wish-detail-no-image");
+    if (els.wishDialogFeedback) els.wishDialogFeedback.hidden = true;
+    if (els.dialogSecretLinkButton) els.dialogSecretLinkButton.hidden = true;
+    if (els.dialogSecretReturnButton) els.dialogSecretReturnButton.hidden = true;
     els.dialog.classList.add("no-comments-dialog", "weekend-image-dialog");
     state.dialogImages = galleryImages;
     state.dialogImageIndex = Math.max(0, Math.min(initialIndex, state.dialogImages.length - 1));
@@ -499,10 +514,16 @@ export function createPhotoDetailController({
     try {
       await renderDialogMedia();
     } catch {
-      if (openToken === dialogOpenToken) setGlobalStatus("图片查看器加载失败，请重试。");
+      if (openToken === dialogOpenToken) {
+        unlockDialogBackgroundScroll();
+        setGlobalStatus("图片查看器加载失败，请重试。");
+      }
       return;
     }
-    if (openToken !== dialogOpenToken || state.activeDialogPhoto !== null) return;
+    if (openToken !== dialogOpenToken || state.activeDialogPhoto !== null) {
+      if (!els.dialog.open) unlockDialogBackgroundScroll();
+      return;
+    }
     showPhotoDialogPreservingScroll();
   }
   

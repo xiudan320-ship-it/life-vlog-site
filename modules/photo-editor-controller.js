@@ -38,8 +38,11 @@ export function createPhotoEditorController({
     els.editDialog.showModal();
   }
 
+  let saving = false;
+
   async function savePhotoEdit(event) {
     event.preventDefault();
+    if (saving) return;
     if (!state.cloudDb || !state.session || !state.editingPhoto || !state.editingImages.length) {
       els.saveEditStatus.textContent = "请先登录，并至少保留一张图片。";
       return;
@@ -49,6 +52,7 @@ export function createPhotoEditorController({
     const title = els.editTitleInput.value.trim();
     const nextImages = [];
     const newlyUploadedPaths = [];
+    saving = true;
     els.saveEditStatus.textContent = "正在处理图片...";
 
     try {
@@ -68,6 +72,7 @@ export function createPhotoEditorController({
         if (!uploaded) throw new Error("替换图片上传失败。");
         nextImages.push(uploaded);
         if (uploaded.image_path) newlyUploadedPaths.push(uploaded.image_path);
+        if (uploaded.thumbnail_path) newlyUploadedPaths.push(uploaded.thumbnail_path);
         if (uploaded.motion_path) newlyUploadedPaths.push(uploaded.motion_path);
         if (uploaded.poster_path) newlyUploadedPaths.push(uploaded.poster_path);
         if (uploaded.video_path) newlyUploadedPaths.push(uploaded.video_path);
@@ -112,7 +117,9 @@ export function createPhotoEditorController({
       setGlobalStatus(`日记和合集内容已更新。${gainedExp ? ` 修为 +${gainedExp}` : ""}`);
     } catch (error) {
       els.saveEditStatus.textContent = error.message || "保存失败，请稍后重试。";
-      if (newlyUploadedPaths.length) void cleanupStoredImagePaths(newlyUploadedPaths);
+      if (newlyUploadedPaths.length) void cleanupStoredImagePaths(newlyUploadedPaths).catch(() => {});
+    } finally {
+      saving = false;
     }
   }
 

@@ -17,17 +17,19 @@ export function createMoodPickerDragController({ orbit, moodMeta, onPick }) {
     if (labelElement && labelElement.textContent !== label) labelElement.textContent = label;
   }
 
-  function suppressReleaseClick() {
+  function suppressReleaseClick(scheduleReset = true) {
     suppressClick = true;
     windowTarget.clearTimeout(clickResetTimer);
-    clickResetTimer = windowTarget.setTimeout(() => { suppressClick = false; }, 0);
+    if (scheduleReset) {
+      clickResetTimer = windowTarget.setTimeout(() => { suppressClick = false; }, 0);
+    }
   }
 
-  function cancel() {
+  function cancel({ fromRelease = false } = {}) {
     if (!drag) return;
     const previous = drag;
     drag = null;
-    suppressReleaseClick();
+    suppressReleaseClick(fromRelease);
     previous.button.classList.remove("is-dragging", "is-ready");
     previous.button.style.removeProperty("--mood-drag-x");
     previous.button.style.removeProperty("--mood-drag-y");
@@ -67,20 +69,27 @@ export function createMoodPickerDragController({ orbit, moodMeta, onPick }) {
   orbit.addEventListener("pointerdown", (event) => {
     const button = event.target.closest?.("[data-mood]");
     if (drag || !button || !orbit.contains(button) || !event.isPrimary || event.button !== 0) return;
+    windowTarget.clearTimeout(clickResetTimer);
+    suppressClick = false;
     const rect = button.getBoundingClientRect();
     const orbitRect = orbit.getBoundingClientRect();
-    const iconCenterX = rect.left + rect.width / 2;
-    const iconCenterY = rect.top + rect.height / 2;
+    const leftPct = Number.parseFloat(button.style.getPropertyValue("--mood-left"));
+    const topPct = Number.parseFloat(button.style.getPropertyValue("--mood-top"));
+    const baseCenterX = Number.isFinite(leftPct) ? orbitRect.left + (orbitRect.width * leftPct) / 100 : rect.left + rect.width / 2;
+    const baseCenterY = Number.isFinite(topPct) ? orbitRect.top + (orbitRect.height * topPct) / 100 : rect.top + rect.height / 2;
+    const currentOffsetX = rect.left + rect.width / 2 - baseCenterX;
+    const currentOffsetY = rect.top + rect.height / 2 - baseCenterY;
+    const isReturning = Math.hypot(currentOffsetX, currentOffsetY) > 1 || (button.getAnimations?.().length || 0) > 0;
     const orbitCenterX = orbitRect.left + orbitRect.width / 2;
     const orbitCenterY = orbitRect.top + orbitRect.height / 2;
     drag = {
       button,
       pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      iconCenterX,
-      iconCenterY,
-      initialRadialDist: Math.hypot(iconCenterX - orbitCenterX, iconCenterY - orbitCenterY),
+      startX: isReturning ? baseCenterX : event.clientX,
+      startY: isReturning ? baseCenterY : event.clientY,
+      iconCenterX: baseCenterX,
+      iconCenterY: baseCenterY,
+      initialRadialDist: Math.hypot(baseCenterX - orbitCenterX, baseCenterY - orbitCenterY),
       moved: false,
       ready: false,
     };
@@ -90,7 +99,10 @@ export function createMoodPickerDragController({ orbit, moodMeta, onPick }) {
   orbit.addEventListener("pointermove", move);
 
   orbit.addEventListener("pointerup", (event) => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      if (suppressClick) suppressReleaseClick(true);
+      return;
+    }
     move(event);
     const { button, moved, ready, pointerId } = drag;
     if (!moved) {
@@ -99,7 +111,7 @@ export function createMoodPickerDragController({ orbit, moodMeta, onPick }) {
       return;
     }
     event.preventDefault();
-    cancel();
+    cancel({ fromRelease: true });
     if (ready) onPick(button.dataset.mood);
   });
 

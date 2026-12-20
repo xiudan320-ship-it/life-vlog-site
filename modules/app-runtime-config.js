@@ -107,7 +107,7 @@ export const APP_RUNTIME_CONFIG = Object.freeze({
   MIN_CACHE_MB: 20,
   MAX_CACHE_MB: 2000,
   TOOL_DOCK_ORDER_KEY: "life-vlog-tool-dock-order",
-  TOOL_DOCK_DEFAULT_ORDER: ["food", "recipes", "library", "anniversary", "memory", "secret", "thanks", "monster"],
+  TOOL_DOCK_DEFAULT_ORDER: ["food", "recipes", "library", "anniversary", "memory", "secret", "thanks"],
   TOOL_DOCK_MOBILE_DEFAULT_ORDER: ["anniversary", "thanks", "library"],
   TOOL_DOCK_LABELS: {
     food: { title: "今日吃什么", subtitle: "转盘" },
@@ -117,7 +117,6 @@ export const APP_RUNTIME_CONFIG = Object.freeze({
     library: { title: "图书馆", subtitle: "私密文档与图文" },
     secret: { title: "秘藏", subtitle: "相册展览" },
     thanks: { title: "留言", subtitle: "留下生活里的话" },
-    monster: { title: "黑暗传说", subtitle: "首关迁移试玩" },
   },
   MOBILE_DIALOG_BREAKPOINT: 920,
   SECRET_ALL_FOLDER_ID: "all",

@@ -59,15 +59,20 @@ export function createDiaryComposerController({
   }
 
   function getDefaultDate() {
-    return new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
   }
 
   function updateComposerSummary() {
-    if (!els.composerOptionsSummary) return;
+    const summaryEl = els.composerOptionsSummary || document.getElementById("uploadOptionsSummary");
+    if (!summaryEl) return;
     const date = els.dateInput?.value || getDefaultDate();
     const category = els.categoryInput?.value || "日常";
     const privacy = els.publicInput?.value === "false" ? "仅自己可见" : "公开展示";
-    els.composerOptionsSummary.textContent = `${date} · ${category} · ${privacy}`;
+    summaryEl.textContent = `${date} · ${category} · ${privacy}`;
   }
 
   function setExpanded(expanded) {
@@ -607,10 +612,10 @@ export function createDiaryComposerController({
     els.uploadForm.addEventListener("change", syncDraftFromInput);
     els.clearDiaryDraft?.addEventListener("click", () => { void clearComposerDraft(); });
     els.uploadCenterLink?.addEventListener("click", () => {
-      void switchPage("settings", { restoreScroll: false, focusHeading: false }).then((opened) => {
-        if (!opened) return;
+      document.getElementById("accountSettingsButton")?.click();
+      window.setTimeout(() => {
         document.getElementById("settingsUploads")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
+      }, 120);
     });
     els.photoDrop.addEventListener("paste", handlePaste);
     els.photoLinkAdd?.addEventListener("click", () => addImageLinks());

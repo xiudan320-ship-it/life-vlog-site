@@ -68,3 +68,38 @@ test("R2 audit protects referenced, recoverable, system, and recent objects", as
   assert.equal(report.recent_unreferenced_count, 1);
   assert.equal(report.recent_unreferenced[0].key, "user/uploads/recent.mov");
 });
+
+test("R2 audit preserves keys alongside literal percent signs, spaces, and library markdown content", async () => {
+  const now = Date.parse("2026-08-25T12:00:00.000Z");
+  const environment = createEnvironment(
+    {
+      "from photos": [
+        {
+          image_path: "r2:user/photos/with space.jpg",
+          image_url: "https://assets.example.test/user/photos/with%20space.jpg",
+          note: `打了 50% 折扣\n\n<!--life-vlog-media:${encodeURIComponent(JSON.stringify([{ image_path: "r2:user/photos/embedded.jpg" }]))}-->`,
+        },
+      ],
+      "from library_documents": [
+        {
+          content: "![插图](https://assets.example.test/user/library/chapter-1.jpg)",
+          images: "[]",
+        },
+      ],
+    },
+    {
+      first: {
+        truncated: false,
+        objects: [
+          { key: "user/photos/with space.jpg", size: 100, uploaded: "2026-08-20T00:00:00.000Z" },
+          { key: "user/photos/embedded.jpg", size: 120, uploaded: "2026-08-20T00:00:00.000Z" },
+          { key: "user/library/chapter-1.jpg", size: 140, uploaded: "2026-08-20T00:00:00.000Z" },
+        ],
+      },
+    }
+  );
+
+  const report = await auditR2Objects(environment, now);
+  assert.equal(report.orphaned_count, 0);
+  assert.equal(report.referenced_bytes, 360);
+});

@@ -96,14 +96,7 @@ export function createLibraryController({
     return `${DRAFT_STORAGE_PREFIX}${userId}`;
   }
 
-  function persistDraftLocal() {
-    if (!draft) return;
-    try {
-      globalThis.localStorage?.setItem(getDraftStorageKey(), JSON.stringify(draft));
-    } catch {
-      // Ignore storage errors.
-    }
-  }
+  function persistDraftLocal() {}
 
   function clearPersistedDraftLocal() {
     try {
@@ -345,9 +338,11 @@ export function createLibraryController({
       updated_at: now,
     };
 
+    const savingUserId = state.session?.user?.id || "";
     try {
       const { error } = await libraryRepository.saveDocument(record);
       if (error) throw error;
+      if ((state.session?.user?.id || "") !== savingUserId) return false;
       loadVersion += 1;
 
       if (existing && Array.isArray(existing.images)) {
@@ -451,10 +446,14 @@ export function createLibraryController({
       scheduleAutoSave();
     });
 
+    let previewRefreshTimer = 0;
     contentInput?.addEventListener("input", () => {
       if (!draft) return;
       draft.content = contentInput.value;
-      refreshEditorFragments({ rebuildImages: true });
+      window.clearTimeout(previewRefreshTimer);
+      previewRefreshTimer = window.setTimeout(() => {
+        if (draft) refreshEditorFragments({ rebuildImages: true });
+      }, 160);
       scheduleAutoSave();
     });
 
@@ -615,6 +614,10 @@ export function createLibraryController({
       const imageUrl = uploaded?.url;
       const imagePath = uploaded?.key ? `r2:${uploaded.key}` : "";
       if (!imageUrl) throw new Error("图片上传后未返回可用地址。");
+      if (!draft) {
+        if (imagePath) void imageService.deleteR2Object(imagePath).catch(() => {});
+        return;
+      }
 
       draft.images = [...(draft.images || []), { url: imageUrl, path: imagePath }];
       const token = formatImageToken({ url: imageUrl, caption: "", layout: "wide" });

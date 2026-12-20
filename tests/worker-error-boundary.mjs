@@ -98,8 +98,7 @@ test("unexpected errors never grant wildcard CORS to a disallowed origin", async
       origin: "https://evil.invalid",
     }), fixture.env);
     assert.equal(result.response.status, 500);
-    assert.equal(result.response.headers.get("Access-Control-Allow-Origin"), "null");
-    assert.equal(result.response.headers.get("Access-Control-Allow-Origin"), "null");
+    assert.equal(result.response.headers.get("Access-Control-Allow-Origin"), null);
     assert.equal(result.response.headers.get("Vary"), "Origin");
   } finally {
     fixture.close();

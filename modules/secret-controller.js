@@ -470,8 +470,9 @@ export function createSecretController({
     dialog.returnValue = "";
     dialog.showModal();
     await new Promise((resolve) => dialog.addEventListener("close", resolve, { once: true }));
-    const targetFolderId = dialog.returnValue === "__default__" ? "" : dialog.returnValue;
-    if (!targetFolderId && dialog.returnValue !== "__default__") return;
+    const returnValue = dialog.returnValue;
+    if (!returnValue || returnValue === "cancel") return;
+    const targetFolderId = returnValue === "__default__" ? "" : returnValue;
     await moveSecretAlbumToFolder(item, targetFolderId);
     (els.secretGallery.querySelector(`[data-secret-album-more="${CSS.escape(item.id)}"]`) || els.secretGallery.querySelector("[data-secret-create-album]"))?.focus({ preventScroll: true });
   }

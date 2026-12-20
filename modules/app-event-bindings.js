@@ -24,11 +24,6 @@ export function bindAppEvents({
     bindRouteEvents,
   } = core;
   const {
-    handleToolDockClick,
-    startToolDockPointer,
-    moveToolDockPointer,
-    finishToolDockPointer,
-    exitToolDockTouchSort,
   } = controllers.toolDock;
   const { openLibrary } = controllers.library;
   const { toggleTheme } = controllers.profilePreferences;
@@ -126,17 +121,6 @@ export function bindAppEvents({
     event.preventDefault();
     switchPage("gallery", { restoreScroll: false, focusHeading: false });
     window.scrollTo({ top: 0, behavior: "smooth" });
-  });
-  els.toolDock?.addEventListener("click", handleToolDockClick, true);
-  els.toolDock?.addEventListener("pointerdown", startToolDockPointer);
-  els.toolDock?.addEventListener("pointermove", moveToolDockPointer);
-  els.toolDock?.addEventListener("pointerup", finishToolDockPointer);
-  els.toolDock?.addEventListener("pointercancel", finishToolDockPointer);
-  els.toolDock?.addEventListener("lostpointercapture", finishToolDockPointer);
-  document.addEventListener("click", (event) => {
-    if (!els.toolDock?.classList.contains("touch-sorting")) return;
-    if (els.toolDock.contains(event.target)) return;
-    exitToolDockTouchSort();
   });
   document.addEventListener("pointerdown", beginGlobalMobileBackSwipe, { passive: true, capture: true });
   document.addEventListener("pointermove", moveGlobalMobileBackSwipe, { passive: true, capture: true });

@@ -34,19 +34,31 @@ function renderImage(item, name, escapeHtml) {
   </button>`;
 }
 
+function sanitizeExternalHttpUrl(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+
 function renderCard(item, { canManageItem, escapeHtml }) {
   const manageable = canManageItem(item);
   const name = escapeHtml(item.name || "未命名商品");
   const price = formatPrice(item.price);
   const note = item.note ? `<p class="shopping-card-note">${escapeHtml(item.note)}</p>` : "";
-  const link = item.link
-    ? `<a class="shopping-card-link" href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">查看商品链接 ${renderListIcon("external", "list-icon-inline")}</a>`
+  const safeLink = sanitizeExternalHttpUrl(item.link);
+  const link = safeLink
+    ? `<a class="shopping-card-link" href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer">查看商品链接 ${renderListIcon("external", "list-icon-inline")}</a>`
     : "";
   const completedLabel = item.completed ? "已购买" : "未完成";
 
   return `
     <article class="shopping-card${item.completed ? " completed" : ""}" data-shopping-id="${escapeHtml(item.id)}" data-shopping-detail="true" aria-label="${name}，${completedLabel}">
-      <div class="shopping-card-swipe-actions" aria-hidden="true">
+      <div class="shopping-card-swipe-actions" aria-hidden="true" inert>
         ${manageable ? `<button type="button" data-shopping-swipe-action="toggle">${item.completed ? "取消完成" : "完成"}</button><button type="button" data-shopping-swipe-action="delete">删除</button>` : ""}
       </div>
       <div class="shopping-card-main">
@@ -72,6 +84,7 @@ export function renderShoppingDetail(item, { escapeHtml }) {
     ? `<img src="${escapeHtml(item.imageUrl)}" alt="${name}" />`
     : `<span class="shopping-detail-placeholder" aria-hidden="true">${renderListIcon("bag")}</span>`;
   const price = formatPrice(item.price);
+  const safeLink = sanitizeExternalHttpUrl(item.link);
   return `
     <div class="shopping-detail-image">${image}</div>
     <div class="shopping-detail-copy">
@@ -79,7 +92,7 @@ export function renderShoppingDetail(item, { escapeHtml }) {
       <h2>${name}</h2>
       ${price ? `<strong class="shopping-card-price">${price}</strong>` : ""}
       ${item.note ? `<p class="shopping-detail-note">${escapeHtml(item.note)}</p>` : ""}
-      ${item.link ? `<a class="shopping-detail-link" href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer">打开商品链接 ${renderListIcon("external", "list-icon-inline")}</a>` : ""}
+      ${safeLink ? `<a class="shopping-detail-link" href="${escapeHtml(safeLink)}" target="_blank" rel="noopener noreferrer">打开商品链接 ${renderListIcon("external", "list-icon-inline")}</a>` : ""}
       <time datetime="${escapeHtml(item.createdAt || "")}">${formatDate(item.createdAt)} 加入</time>
     </div>`;
 }
