@@ -52,7 +52,7 @@ export function createSecretComposerController({
     }
     els.secretPreviewStrip.hidden = false;
     els.secretPreviewStrip.innerHTML = urls
-      .map((url, index) => `<button type="button" data-secret-preview-index="${index}"><img src="${url}" alt="" /></button>`)
+      .map((url, index) => `<button type="button" data-secret-preview-index="${index}"><img src="${escapeHtml(url)}" alt="" /></button>`)
       .join("");
     els.secretPreviewStrip.querySelectorAll("[data-secret-preview-index]").forEach((button) => {
       button.addEventListener("click", () => {

@@ -1,5 +1,5 @@
 import { buildPushPayload } from "@block65/webcrypto-web-push";
-import { auditR2Objects, collectKeysFromValue } from "./r2-audit.js";
+import { auditR2Objects, collectKeysFromValue, collectReferencedKeys } from "./r2-audit.js";
 import { badRequest, conflict, forbidden, WorkerHttpError } from "./http-response.js";
 import {
   buildFilterSql,
@@ -12,6 +12,7 @@ import { createTableApi } from "./table-api.js";
 import { TABLE_CONFIG } from "./table-config.js";
 
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+const MAX_COPY_BYTES = 25 * 1024 * 1024;
 const SESSION_DAYS = 3650;
 const SESSION_REFRESH_WINDOW_MS = 30 * 86400 * 1000;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -214,6 +215,11 @@ function checkRateLimit(request, env, url) {
   const routeKey = url.pathname;
   const limit = RATE_LIMITS[routeKey] || RATE_LIMITS.default;
   const key = `${getClientIp(request)}:${routeKey}`;
+  if (rateLimitBuckets.size > 2000) {
+    for (const [bucketKey, bucket] of rateLimitBuckets.entries()) {
+      if (bucket.resetAt <= now) rateLimitBuckets.delete(bucketKey);
+    }
+  }
   const current = rateLimitBuckets.get(key);
   if (!current || current.resetAt <= now) {
     rateLimitBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
@@ -227,11 +233,6 @@ function checkRateLimit(request, env, url) {
       { error: "Too many requests. Please wait a moment and try again." },
       429
     );
-  }
-  if (rateLimitBuckets.size > 2000) {
-    for (const [bucketKey, bucket] of rateLimitBuckets.entries()) {
-      if (bucket.resetAt <= now) rateLimitBuckets.delete(bucketKey);
-    }
   }
   return null;
 }
@@ -420,15 +421,18 @@ async function verifyEmailChallenge(env, { userId, email, purpose, code }) {
     .bind(userId, email, purpose)
     .first();
   if (!challenge?.id) return { valid: false };
-  if (new Date(challenge.expires_at).getTime() <= Date.now() || Number(challenge.attempts) >= 5) {
+  const attemptUpdate = await env.DB.prepare(
+    "update email_challenges set attempts=attempts+1 where id=? and attempts < 5 and expires_at > ?"
+  )
+    .bind(challenge.id, nowIso())
+    .run();
+  const updatedChanges = Number(attemptUpdate?.meta?.changes ?? attemptUpdate?.changes ?? 0) || 0;
+  if (updatedChanges !== 1) {
     await env.DB.prepare("delete from email_challenges where id=?").bind(challenge.id).run();
     return { valid: false };
   }
   const expected = await sha256Base64Url(challenge.id + ":" + String(code || "").trim());
   if (!constantTimeEqual(expected, challenge.code_hash)) {
-    await env.DB.prepare("update email_challenges set attempts=attempts+1 where id=?")
-      .bind(challenge.id)
-      .run();
     return { valid: false };
   }
   return { valid: true, challenge };
@@ -560,14 +564,14 @@ async function handlePasswordResetConfirm(request, env) {
   const user = await env.DB.prepare(
     "select id, username from users where lower(email)=lower(?)"
   ).bind(email).first();
-  if (!user?.id) return jsonResponse(request, env, { error: "邮箱或验证码错误。" }, 400);
+  if (!user?.id) return jsonResponse(request, env, { error: "邮箱或验证码错误，或验证码已过期。" }, 400);
   const verification = await verifyEmailChallenge(env, {
     userId: user.id,
     email,
     purpose: "password_reset",
     code,
   });
-  if (!verification.valid) return jsonResponse(request, env, { error: "验证码错误或已过期。" }, 400);
+  if (!verification.valid) return jsonResponse(request, env, { error: "邮箱或验证码错误，或验证码已过期。" }, 400);
   const next = await hashPassword(password);
   await env.DB.batch([
     env.DB.prepare(
@@ -592,11 +596,38 @@ async function handleUpload(request, env, user) {
   if (file.size > MAX_UPLOAD_BYTES) {
     return jsonResponse(request, env, { error: "文件不能超过 100 MB。" }, 413);
   }
-  const fileType = String(file.type || "").toLowerCase();
-  const isSvg = fileType === "image/svg+xml" || /\.svgz?$/i.test(file.name || "");
-  const isImage = fileType.startsWith("image/") && !isSvg;
-  const isLivePhotoMovie =
-    fileType.startsWith("video/") || /\.(mov|mp4|m4v|webm)$/i.test(file.name || "");
+  const rawMime = String(file.type || "").split(";")[0].trim().toLowerCase();
+  const isSvg = rawMime === "image/svg+xml" || /\.svgz?$/i.test(file.name || "");
+  if (isSvg) {
+    return jsonResponse(request, env, { error: "SVG files are not allowed." }, 415);
+  }
+  const ALLOWED_IMAGE_MIMES = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/avif": "avif",
+    "image/heic": "heic",
+    "image/heif": "heif",
+  };
+  const ALLOWED_VIDEO_MIMES = {
+    "video/mp4": "mp4",
+    "video/quicktime": "mov",
+    "video/webm": "webm",
+    "video/x-m4v": "m4v",
+  };
+  const VIDEO_EXT_MIMES = {
+    mp4: "video/mp4",
+    mov: "video/quicktime",
+    webm: "video/webm",
+    m4v: "video/x-m4v",
+  };
+  const namedExtension = String(file.name || "").match(/\.([a-z0-9]{1,8})$/i)?.[1].toLowerCase() || "";
+  const isImage = Boolean(ALLOWED_IMAGE_MIMES[rawMime]);
+  const isVideoByMime = Boolean(ALLOWED_VIDEO_MIMES[rawMime]);
+  const isVideoByExt = (!rawMime || rawMime === "application/octet-stream") && Boolean(VIDEO_EXT_MIMES[namedExtension]);
+  const isLivePhotoMovie = isVideoByMime || isVideoByExt;
   if (!isImage && !isLivePhotoMovie) {
     return jsonResponse(request, env, { error: "Only raster image files or video files are allowed." }, 415);
   }
@@ -604,20 +635,13 @@ async function handleUpload(request, env, user) {
   const folder = cleanSegment(formData.get("folder"), "photos");
   const name = cleanSegment(formData.get("name"), "image");
   const random = crypto.randomUUID().slice(0, 8);
-  const namedExtension = String(file.name || "").match(/\.([a-z0-9]{1,8})$/i)?.[1].toLowerCase() || "";
-  const imageExtension = fileType === "image/png"
-    ? "png"
-    : fileType === "image/webp"
-      ? "webp"
-      : fileType === "image/gif"
-        ? "gif"
-        : "jpg";
   const extension = isImage
-    ? imageExtension
-    : namedExtension ||
-      (fileType === "video/mp4" ? "mp4" : fileType === "video/webm" ? "webm" : "mov");
+    ? ALLOWED_IMAGE_MIMES[rawMime]
+    : (isVideoByMime ? ALLOWED_VIDEO_MIMES[rawMime] : namedExtension);
   const key = `${user.id}/${folder}/${Date.now()}-${random}-${name}.${extension}`;
-  const contentType = file.type || (isLivePhotoMovie ? "video/quicktime" : "image/jpeg");
+  const contentType = isImage
+    ? (rawMime === "image/jpg" ? "image/jpeg" : rawMime)
+    : (isVideoByMime ? rawMime : VIDEO_EXT_MIMES[namedExtension]);
 
   await env.R2_BUCKET.put(key, file.stream(), {
     httpMetadata: {
@@ -727,7 +751,6 @@ async function handleCopy(request, env, user) {
   const folder = cleanSegment(payload.folder, "migrated");
   const name = cleanSegment(payload.name, "image");
   const random = crypto.randomUUID().slice(0, 8);
-  const key = `${user.id}/${folder}/${Date.now()}-${random}-${name}.jpg`;
   const reader = response.body.getReader();
   const chunks = [];
   let totalBytes = 0;
@@ -735,7 +758,7 @@ async function handleCopy(request, env, user) {
     const { done, value } = await reader.read();
     if (done) break;
     totalBytes += value.byteLength;
-    if (totalBytes > MAX_UPLOAD_BYTES) {
+    if (totalBytes > MAX_COPY_BYTES) {
       await reader.cancel().catch(() => {});
       return jsonResponse(request, env, { error: "Source file is too large." }, 413);
     }
@@ -755,6 +778,14 @@ async function handleCopy(request, env, user) {
   if (!contentType || contentType === "image/svg+xml") {
     return jsonResponse(request, env, { error: "The URL does not point to an image." }, 415);
   }
+  const copyExt = contentType === "image/png"
+    ? "png"
+    : contentType === "image/webp"
+      ? "webp"
+      : contentType === "image/gif"
+        ? "gif"
+        : "jpg";
+  const key = `${user.id}/${folder}/${Date.now()}-${random}-${name}.${copyExt}`;
 
   await env.R2_BUCKET.put(key, bytes, {
     httpMetadata: {
@@ -792,8 +823,8 @@ async function handleD1Register(request, env) {
   }
   const username = String(payload.username || "").trim();
   const password = String(payload.password || "");
-  if (!/^[\w.-]{2,48}$/i.test(username)) {
-    return jsonResponse(request, env, { error: "Username must be 2-48 letters, numbers, dots or dashes." }, 400);
+  if (!/^[\p{L}\p{N}._-]{2,48}$/u.test(username)) {
+    return jsonResponse(request, env, { error: "用户名需为 2-48 位中英文、数字、点、下划线或短横线。" }, 400);
   }
   if (password.length < 6 || password.length > 128) {
     return jsonResponse(request, env, { error: "Password must be 6-128 characters." }, 400);
@@ -820,7 +851,7 @@ async function handleD1Register(request, env) {
     ).bind(userId, username, rechargeTotal, vipLevel, "咻蛋之家"),
   ]);
 
-  return await handleD1Login(request, env, { username, password });
+  return await issueSessionResponse(request, env, { id: userId, username, email: "" });
 }
 
 async function handleInviteVerify(request, env) {
@@ -834,8 +865,8 @@ async function handleInviteVerify(request, env) {
 }
 
 async function handleSignupInviteRead(request, env, user) {
-  if (!(await requireFamilyOwner(env, user))) {
-    return jsonResponse(request, env, { error: "Only the family owner can read the signup invite." }, 403);
+  if (!isSystemAdmin(env, user)) {
+    return jsonResponse(request, env, { error: "Only the system administrator can read the signup invite." }, 403);
   }
   const code = String(env.FAMILY_INVITE_CODE || "").trim();
   if (!code) {
@@ -868,6 +899,10 @@ async function handleD1Login(request, env, directPayload = null) {
   // They will move to PBKDF2 the next time the user explicitly changes the
   // password, outside this latency-sensitive login path.
 
+  return await issueSessionResponse(request, env, user);
+}
+
+async function issueSessionResponse(request, env, user) {
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
   const token = toBase64Url(tokenBytes);
   const tokenHash = await sha256Base64Url(token);
@@ -900,6 +935,8 @@ async function handleD1Me(request, env, user) {
 }
 
 const RECYCLABLE_FAMILY_ITEMS = {
+  photo: { table: "photos", labelColumn: "title" },
+  secret: { table: "secret_items", labelColumn: "title" },
   wish: { table: "wishes", labelColumn: "title" },
   recipe: { table: "recipes", labelColumn: "name" },
   weekend: { table: "weekend_plans", labelColumn: "title" },
@@ -917,8 +954,10 @@ async function moveFamilyItemToTrash(request, env, user, payload) {
 
   const tableConfig = TABLE_CONFIG[recycleConfig.table];
   const filters = [{ op: "eq", column: "id", value: itemId }];
+  const allowFamilyAdminPhoto = itemType === "photo" && await isFamilyAdministrator(env, user);
+  const writeMode = !allowFamilyAdminPhoto;
   const values = [];
-  const scope = await buildScopeSql(env, recycleConfig.table, tableConfig, user, values, true, getFamilyUserIds);
+  const scope = await buildScopeSql(env, recycleConfig.table, tableConfig, user, values, writeMode, getFamilyUserIds);
   const clauses = [...scope, ...buildFilterSql(tableConfig, filters, values)];
   const row = await env.DB.prepare(
     `select * from ${recycleConfig.table} where ${clauses.join(" and ")} limit 1`
@@ -932,8 +971,16 @@ async function moveFamilyItemToTrash(request, env, user, payload) {
   const trashId = randomId();
   const deletedAt = new Date();
   const expiresAt = new Date(deletedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
-  const label = String(row[recycleConfig.labelColumn] || "").slice(0, 120);
-  const storedPayload = JSON.stringify(denormalizeRow(recycleConfig.table, row));
+  const fallbackLabel = itemType === "photo" ? String(row.note || "").slice(0, 60) : "";
+  const label = String(payload.p_label || row[recycleConfig.labelColumn] || fallbackLabel || "").slice(0, 120);
+  const denormalized = denormalizeRow(recycleConfig.table, row);
+  if (itemType === "photo") {
+    const commentsResult = await env.DB.prepare(
+      "select id, photo_id, user_id, parent_id, body, created_at, updated_at from photo_comments where photo_id=? order by created_at asc"
+    ).bind(itemId).all();
+    denormalized.comments = commentsResult.results || [];
+  }
+  const storedPayload = JSON.stringify(denormalized);
   const deleteValues = [];
   const deleteScope = await buildScopeSql(
     env,
@@ -941,7 +988,7 @@ async function moveFamilyItemToTrash(request, env, user, payload) {
     tableConfig,
     user,
     deleteValues,
-    true,
+    writeMode,
     getFamilyUserIds
   );
   const deleteClauses = [
@@ -949,7 +996,7 @@ async function moveFamilyItemToTrash(request, env, user, payload) {
     ...buildFilterSql(tableConfig, filters, deleteValues),
   ];
 
-  await env.DB.batch([
+  const statements = [
     env.DB.prepare(
       `insert into trash_items
         (id, user_id, item_type, item_id, label, payload, deleted_at, expires_at)
@@ -964,10 +1011,16 @@ async function moveFamilyItemToTrash(request, env, user, payload) {
       deletedAt.toISOString(),
       expiresAt.toISOString()
     ),
+  ];
+  if (itemType === "photo") {
+    statements.push(env.DB.prepare("delete from photo_comments where photo_id=?").bind(itemId));
+  }
+  statements.push(
     env.DB.prepare(
       `delete from ${recycleConfig.table} where ${deleteClauses.join(" and ")}`
-    ).bind(...deleteValues),
-  ]);
+    ).bind(...deleteValues)
+  );
+  await env.DB.batch(statements);
 
   return jsonResponse(request, env, {
     data: { id: itemId, trash_id: trashId, deleted_at: deletedAt.toISOString() },
@@ -1002,11 +1055,11 @@ async function getAccessibleTrashItem(env, user, trashId) {
   const familySet = new Set(familyUserIds.map((id) => String(id)));
   const isSecret = row.item_type === "secret";
   const canAccess = isSecret
-    ? ownerId === String(user.id)
-    : familySet.has(String(row.user_id)) || familySet.has(ownerId);
+    ? String(row.user_id) === String(user.id) && ownerId === String(user.id)
+    : familySet.has(String(row.user_id)) && familySet.has(ownerId);
   if (!canAccess) return { error: "无权访问这条回收站记录。", status: 403 };
 
-  return { row, payload, ownerId, familyUserIds };
+  return { row, payload, ownerId, familyUserIds, familySet };
 }
 
 async function listTrashItems(request, env, user, payload) {
@@ -1025,19 +1078,19 @@ async function listTrashItems(request, env, user, payload) {
       where trash_items.expires_at > ?
         and (
           (trash_items.item_type = 'secret'
+            and trash_items.user_id = ?
             and coalesce(json_extract(trash_items.payload, '$.user_id'), trash_items.user_id) = ?)
           or
           (trash_items.item_type <> 'secret'
-            and (
-              trash_items.user_id in (${placeholders})
-              or coalesce(json_extract(trash_items.payload, '$.user_id'), trash_items.user_id) in (${placeholders})
-            ))
+            and trash_items.user_id in (${placeholders})
+            and coalesce(json_extract(trash_items.payload, '$.user_id'), trash_items.user_id) in (${placeholders}))
         )
       order by trash_items.deleted_at desc
       limit ?`
   )
     .bind(
       nowIso(),
+      user.id,
       user.id,
       ...familyUserIds,
       ...familyUserIds,
@@ -1100,7 +1153,7 @@ async function restoreTrashItem(request, env, user, payload) {
   const accessible = await getAccessibleTrashItem(env, user, trashId);
   if (accessible.error) return jsonResponse(request, env, { error: accessible.error }, accessible.status);
 
-  const { row, payload: sourcePayload, ownerId } = accessible;
+  const { row, payload: sourcePayload, ownerId, familySet } = accessible;
   if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) {
     return jsonResponse(request, env, { error: "这条记录已过期，无法恢复。" }, 410);
   }
@@ -1128,6 +1181,13 @@ async function restoreTrashItem(request, env, user, payload) {
     }
   }
 
+  if (tableConfig.writeScope === "own" && ownerId !== String(user.id) && !(await isFamilyAdministrator(env, user))) {
+    return jsonResponse(request, env, { error: "无权恢复他人名下的私有记录。" }, 403);
+  }
+  if (table === "photos") {
+    const mediaError = validateDiaryPhotoMedia(restored.note);
+    if (mediaError) return jsonResponse(request, env, { error: mediaError }, 400);
+  }
   if (table === "secret_items") {
     if (restored.folder_id) {
       const folderExists = await env.DB.prepare("select id from secret_folders where id=? and user_id=? limit 1")
@@ -1152,7 +1212,7 @@ async function restoreTrashItem(request, env, user, payload) {
   ];
 
   if (table === "photos") {
-    const comments = normalizeRestoredPhotoComments(sourcePayload, itemId);
+    const comments = normalizeRestoredPhotoComments(sourcePayload, itemId).filter((comment) => familySet.has(comment.user_id));
     for (const comment of comments) {
       statements.push(
         env.DB.prepare(
@@ -1192,6 +1252,14 @@ async function adminDeletePhoto(request, env, user, payload) {
   }
   const photoId = String(payload.p_photo_id || payload.photo_id || "").trim();
   if (!photoId) return jsonResponse(request, env, { error: "Photo ID is required." }, 400);
+
+  if (payload.p_move_to_trash) {
+    return moveFamilyItemToTrash(request, env, user, {
+      p_item_type: "photo",
+      p_item_id: photoId,
+      p_label: payload.p_label,
+    });
+  }
 
   const familyUserIds = await getFamilyUserIds(env, user.id);
   const placeholders = familyUserIds.map(() => "?").join(",");
@@ -1383,7 +1451,7 @@ async function handleRpc(request, env, user, name) {
   }
 
   if (name === "admin_update_photo_category") {
-    if (String(user.username || "").trim().toLowerCase() !== "xiudan320") {
+    if (!isSystemAdmin(env, user)) {
       return jsonResponse(request, env, { error: "Only the family administrator can change this category." }, 403);
     }
     const photoId = String(payload.p_photo_id || payload.photo_id || "").trim();
@@ -1556,9 +1624,19 @@ async function isFamilyOwner(env, userId) {
   return Boolean(family?.owner_id && String(family.owner_id) === String(userId));
 }
 
+function isSystemAdmin(env, user) {
+  const username = String(user?.username || "").trim().toLowerCase();
+  if (!username) return false;
+  const configured = String(env?.ADMIN_USERNAMES || "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  const allowlist = configured.length ? configured : ["xiudan320"];
+  return allowlist.includes(username);
+}
+
 async function isFamilyAdministrator(env, user) {
-  const namedAdmin = String(user?.username || "").trim().toLowerCase() === "xiudan320";
-  return namedAdmin || (Boolean(user?.id) && await isFamilyOwner(env, user.id));
+  return isSystemAdmin(env, user) || (Boolean(user?.id) && await isFamilyOwner(env, user.id));
 }
 
 async function getR2StorageUsage(env) {
@@ -1587,9 +1665,8 @@ async function getR2StorageUsage(env) {
 async function handleAdminR2Usage(request, env, user) {
   const dbError = requireDb(request, env);
   if (dbError) return dbError;
-  const namedAdmin = String(user.username || "").trim().toLowerCase() === "xiudan320";
-  if (!namedAdmin && !(await isFamilyOwner(env, user.id))) {
-    return jsonResponse(request, env, { error: "Only the family administrator can read R2 usage." }, 403);
+  if (!isSystemAdmin(env, user)) {
+    return jsonResponse(request, env, { error: "Only the system administrator can read R2 usage." }, 403);
   }
   const { usedBytes, monthUploadedBytes, objectCount } = await getR2StorageUsage(env);
   const timestamp = nowIso();
@@ -1608,9 +1685,8 @@ async function handleAdminR2Usage(request, env, user) {
 async function handleAdminR2Audit(request, env, user) {
   const dbError = requireDb(request, env);
   if (dbError) return dbError;
-  const namedAdmin = String(user.username || "").trim().toLowerCase() === "xiudan320";
-  if (!namedAdmin && !(await isFamilyOwner(env, user.id))) {
-    return jsonResponse(request, env, { error: "Only the family administrator can audit R2 objects." }, 403);
+  if (!isSystemAdmin(env, user)) {
+    return jsonResponse(request, env, { error: "Only the system administrator can audit R2 objects." }, 403);
   }
   return jsonResponse(request, env, { data: await auditR2Objects(env) });
 }
@@ -1632,7 +1708,7 @@ function getPushCopy(type, actorName, body = "", aggregateCount = 1) {
   return snippets[type] || [`${name} 有新动态`, body || "打开咻蛋之家查看"];
 }
 
-async function sendPushToUser(env, userId, notification) {
+async function sendPushToUser(env, userId, notification, { onlyEndpoint = "", ctx = null } = {}) {
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !userId) return;
   const subscriptions = await env.DB.prepare(
     "select id, endpoint, p256dh, auth from push_subscriptions where user_id=?"
@@ -1674,10 +1750,15 @@ async function sendPushToUser(env, userId, notification) {
     publicKey: env.VAPID_PUBLIC_KEY,
     privateKey: env.VAPID_PRIVATE_KEY,
   };
-  await Promise.allSettled((subscriptions.results || []).map(async (subscription) => {
+  const targets = onlyEndpoint
+    ? (subscriptions.results || []).filter((subscription) => subscription.endpoint === onlyEndpoint)
+    : (subscriptions.results || []);
+  const topicSuffix = String(notification.photoId || notification.id || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 12);
+  const topic = `lv-${String(notification.type || "msg").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 12)}${topicSuffix ? "-" + topicSuffix : ""}`.slice(0, 32);
+  const runDelivery = () => Promise.allSettled(targets.map(async (subscription) => {
     try {
-      const request = await buildPushPayload(
-        { data, options: { ttl: 86400, urgency: "normal", topic: `life-vlog-${notification.type}` } },
+      const pushRequest = await buildPushPayload(
+        { data, options: { ttl: 86400, urgency: "normal", topic } },
         {
           endpoint: subscription.endpoint,
           expirationTime: null,
@@ -1685,7 +1766,10 @@ async function sendPushToUser(env, userId, notification) {
         },
         vapid
       );
-      const response = await fetch(subscription.endpoint, request);
+      const response = await fetch(subscription.endpoint, {
+        ...pushRequest,
+        signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(8000) : undefined,
+      });
       if (response.status === 404 || response.status === 410) {
         await env.DB.prepare("delete from push_subscriptions where id=?").bind(subscription.id).run();
       } else if (!response.ok) {
@@ -1708,18 +1792,36 @@ async function sendPushToUser(env, userId, notification) {
       });
     }
   }));
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(runDelivery());
+    return;
+  }
+  await runDelivery();
 }
 
-async function handlePushSubscribe(request, env, user) {
+async function handlePushSubscribe(request, env, user, ctx = null) {
   const payload = await readJsonRequestBody(request);
   const subscription = payload.subscription || payload;
   const endpoint = String(subscription?.endpoint || "").trim();
   const p256dh = String(subscription?.keys?.p256dh || "").trim();
   const auth = String(subscription?.keys?.auth || "").trim();
-  if (!endpoint.startsWith("https://") || !p256dh || !auth) {
+  if (!endpoint.startsWith("https://") || !isAllowedCopySource(endpoint) || !p256dh || !auth) {
     return jsonResponse(request, env, { error: "Invalid push subscription." }, 400);
   }
   const existing = await env.DB.prepare("select id from push_subscriptions where endpoint=?").bind(endpoint).first();
+  if (!existing) {
+    const existingRows = await env.DB.prepare(
+      "select id from push_subscriptions where user_id=? order by last_seen_at asc"
+    ).bind(user.id).all();
+    const list = existingRows.results || [];
+    if (list.length >= 20) {
+      const toDrop = list.slice(0, list.length - 19).map((row) => row.id);
+      if (toDrop.length) {
+        const placeholders = toDrop.map(() => "?").join(",");
+        await env.DB.prepare(`delete from push_subscriptions where id in (${placeholders})`).bind(...toDrop).run();
+      }
+    }
+  }
   const id = existing?.id || randomId();
   await env.DB.prepare(
     `insert into push_subscriptions (id,user_id,endpoint,p256dh,auth,user_agent,created_at,updated_at,last_seen_at)
@@ -1737,7 +1839,7 @@ async function handlePushSubscribe(request, env, user) {
       actorId: user.id,
       type: "push_ready",
       body: "以后家人发布新日记、心愿、购物车商品或留言时，这台设备会收到提醒",
-    });
+    }, { onlyEndpoint: endpoint, ctx });
   }
   return jsonResponse(request, env, { data: { subscribed: true } });
 }
@@ -1754,7 +1856,7 @@ async function handlePushUnsubscribe(request, env, user) {
   return jsonResponse(request, env, { data: { subscribed: false } });
 }
 
-async function createActivityNotifications(env, table, rows, actorId) {
+async function createActivityNotifications(env, table, rows, actorId, ctx = null) {
   const insertNotification = async ({ userId, type, photoId = null, commentId = null, body = "" }) => {
     if (!userId || userId === actorId) return;
     const notificationId = randomId();
@@ -1771,7 +1873,7 @@ async function createActivityNotifications(env, table, rows, actorId) {
       photoId,
       commentId,
       body,
-    });
+    }, { ctx });
   };
 
   for (const row of rows) {
@@ -1861,7 +1963,7 @@ function getTokyoDateKey(date = new Date()) {
 
 async function createDailyMoodReminders(env, scheduledTime) {
   if (!env.DB) return;
-  const dateKey = getTokyoDateKey(new Date(scheduledTime));
+  const dateKey = getTokyoDateKey(new Date(scheduledTime ?? Date.now()));
   const { start, end } = getTokyoDayUtcRange(dateKey);
   const users = await env.DB.prepare("select id from users").all();
   for (const user of users.results || []) {
@@ -1973,6 +2075,18 @@ function isFamilyShoppingObjectKey(key) {
   return segments.length >= 3 && segments[1] === "shopping";
 }
 
+const SHARED_FAMILY_R2_FOLDERS = new Set([
+  "photos",
+  "recipes",
+  "wishes",
+  "weekend",
+  "shopping",
+  "wardrobe",
+  "anniversaries",
+  "gratitude",
+  "migrated",
+]);
+
 async function canDeleteR2Object(env, user, key) {
   const ownerId = String(key || "").split("/")[0] || "";
   if (ownerId === user.id) return true;
@@ -1980,7 +2094,7 @@ async function canDeleteR2Object(env, user, key) {
   if (!familyUserIds.includes(ownerId)) return false;
   if (isFamilyShoppingObjectKey(key)) return true;
   const folder = String(key || "").split("/")[1] || "";
-  if (folder === "secrets" || folder === "secrets-thumbs") return false;
+  if (!SHARED_FAMILY_R2_FOLDERS.has(folder)) return false;
   return isFamilyAdministrator(env, user);
 }
 
@@ -2032,13 +2146,28 @@ async function cleanupExpiredTrash(env) {
   const expired = await env.DB.prepare("select * from trash_items where expires_at <= ? limit 200")
     .bind(nowIso())
     .all();
-  for (const item of expired.results || []) {
+  const rows = expired.results || [];
+  if (!rows.length) return 0;
+  const liveReferencedKeys = await collectReferencedKeys(env);
+  for (const item of rows) {
     const payload = safeJson(item.payload, {});
-    const keys = extractR2KeysFromTrashPayload(payload, env);
+    const ownerId = String(payload.user_id || item.user_id || "").trim();
+    const allowedOwners = new Set([String(item.user_id || "").trim()].filter(Boolean));
+    if (ownerId && item.item_type !== "secret") {
+      const familyIds = await getFamilyUserIds(env, item.user_id);
+      if (familyIds.includes(ownerId)) allowedOwners.add(ownerId);
+    }
+    const keys = extractR2KeysFromTrashPayload(payload, env).filter((key) => {
+      if (!key || key.startsWith("system-backups/")) return false;
+      const keyOwner = key.split("/")[0] || "";
+      if (!allowedOwners.has(keyOwner)) return false;
+      if (liveReferencedKeys.has(key)) return false;
+      return true;
+    });
     if (keys.length) await env.R2_BUCKET.delete(keys);
     await env.DB.prepare("delete from trash_items where id=?").bind(item.id).run();
   }
-  return expired.results?.length || 0;
+  return rows.length;
 }
 
 async function createDailyBackup(env) {
@@ -2103,8 +2232,8 @@ async function requireFamilyOwner(env, user) {
 }
 
 async function handleBackupList(request, env, user) {
-  if (!(await requireFamilyOwner(env, user))) {
-    return jsonResponse(request, env, { error: "Only the family owner can access backups." }, 403);
+  if (!isSystemAdmin(env, user)) {
+    return jsonResponse(request, env, { error: "Only the system administrator can access backups." }, 403);
   }
   const listed = await env.R2_BUCKET.list({ prefix: "system-backups/", limit: 100 });
   const data = listed.objects
@@ -2115,8 +2244,8 @@ async function handleBackupList(request, env, user) {
 }
 
 async function handleBackupDownload(request, env, user, key) {
-  if (!(await requireFamilyOwner(env, user))) {
-    return jsonResponse(request, env, { error: "Only the family owner can access backups." }, 403);
+  if (!isSystemAdmin(env, user)) {
+    return jsonResponse(request, env, { error: "Only the system administrator can access backups." }, 403);
   }
   if (!/^system-backups\/[A-Za-z0-9._-]+\.backup$/.test(key)) {
     return jsonResponse(request, env, { error: "Invalid backup key." }, 400);
@@ -2136,8 +2265,8 @@ async function handleBackupDownload(request, env, user, key) {
 }
 
 async function handleBackupRun(request, env, user) {
-  if (!(await requireFamilyOwner(env, user))) {
-    return jsonResponse(request, env, { error: "Only the family owner can create backups." }, 403);
+  if (!isSystemAdmin(env, user)) {
+    return jsonResponse(request, env, { error: "Only the system administrator can create backups." }, 403);
   }
   const key = await createDailyBackup(env);
   return jsonResponse(request, env, { data: { key, created_at: nowIso() } });
@@ -2159,11 +2288,12 @@ const {
   safeJson,
   sha256Base64Url,
   isFamilyOwner,
+  isFamilyAdministrator,
   validateDiaryPhotoMedia,
 });
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx = null) {
     try {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: getCorsHeaders(request, env) });
@@ -2245,7 +2375,7 @@ export default {
         return jsonResponse(request, env, { data: { publicKey: env.VAPID_PUBLIC_KEY || "" } });
       }
       if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
-        return await handlePushSubscribe(request, env, user);
+        return await handlePushSubscribe(request, env, user, ctx);
       }
       if (url.pathname === "/api/push/unsubscribe" && request.method === "POST") {
         return await handlePushUnsubscribe(request, env, user);
@@ -2269,7 +2399,7 @@ export default {
       }
       if (url.pathname.startsWith("/api/table/")) {
         const table = decodeURIComponent(url.pathname.replace("/api/table/", ""));
-        return await handleTableApi(request, env, user, table);
+        return await handleTableApi(request, env, user, table, ctx);
       }
       if (url.pathname === "/copy" && request.method === "POST") {
         return await handleCopy(request, env, user);
@@ -2296,8 +2426,13 @@ export default {
     if (controller.cron === "0 9 * * *") {
       ctx.waitUntil(createDailyMoodReminders(env, controller.scheduledTime));
     } else if (controller.cron === "20 18 * * *") {
-      ctx.waitUntil(cleanupExpiredTrash(env));
-      ctx.waitUntil(createDailyBackup(env));
+      ctx.waitUntil((async () => {
+        try {
+          await cleanupExpiredTrash(env);
+        } finally {
+          await createDailyBackup(env);
+        }
+      })());
     }
   },
 };

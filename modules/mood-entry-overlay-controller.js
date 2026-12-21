@@ -1,6 +1,9 @@
 import { createMoodEntryOverlayView } from "./mood-entry-overlay-view.js";
 
-const overlayStylesReady = import("../styles/mood-entry-overlay.css").catch(() => undefined);
+const overlayStylesReady = Promise.all([
+  import("../styles/mood-diary.css"),
+  import("../styles/mood-entry-overlay.css"),
+]).catch(() => undefined);
 
 function normalizeEntry(entry, { normalizeDiaryDate, normalizeMood, normalizeMoodTags }) {
   const diaryDate = normalizeDiaryDate(entry?.diary_date);

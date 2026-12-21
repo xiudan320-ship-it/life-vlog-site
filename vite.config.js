@@ -52,6 +52,7 @@ export default defineConfig({
     injectRegister: false,
     manifest: {
       id: "/",
+      lang: "zh-CN",
       name: "咻蛋之家",
       short_name: "咻蛋之家",
       description: "收藏生活里的日记、菜谱、心愿、纪念日与家庭留言。",
@@ -79,6 +80,8 @@ export default defineConfig({
         "**/diary-feed-motion-coordinator-*.js",
         "**/gamification-*.js",
         "**/media-gesture-domain-*.js",
+        "**/mood-diary-*.css",
+        "**/mood-entry-overlay-*.css",
         "**/mood-entry-overlay-controller-*.js",
         "**/photo-editor-controller-*.js",
         "**/mobile-diary-controller-*.js",

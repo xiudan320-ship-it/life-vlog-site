@@ -100,9 +100,9 @@ export function createSecretUploadService({ onChange = () => {} } = {}) {
       return true;
     },
     retry: run,
-    clear() {
-      // Do not lose uploaded assets whose album save has not been acknowledged.
-      if (running || snapshot()?.pending) return false;
+    clear({ force = false } = {}) {
+      // Do not lose uploaded assets whose album save has not been acknowledged unless forced.
+      if (running || (!force && snapshot()?.pending)) return false;
       job?.onClear?.(snapshot());
       job = null;
       notify();

@@ -1,3 +1,4 @@
+import "../../styles/mood-diary.css";
 import { createMoodDiaryController } from "../mood-diary-controller.js";
 import { createMoodDiaryRepository } from "../mood-diary-repository.js";
 import template from "./templates/mood-diary.html?raw";

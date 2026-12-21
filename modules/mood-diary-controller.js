@@ -318,7 +318,10 @@ export function createMoodDiaryController({ elements, repository, overlayControl
     const previousUserId = state.currentUserId;
     updateContext();
     if (previousUserId !== state.currentUserId || !state.currentMonthKey) {
-      if (previousUserId !== state.currentUserId) monthRequestId += 1;
+      if (previousUserId !== state.currentUserId) {
+        monthRequestId += 1;
+        listRequestId += 1;
+      }
       monthLoadPromise = null;
       monthLoadKey = "";
       state.currentMonthKey = state.todayMonthKey;

@@ -35,6 +35,7 @@ export function bindMediaEvents({ elements, state, pageSize, controllers, vlogMo
     renderDialogMedia,
     resetSecretImageZoom,
     setSecretViewerStatus,
+    toggleDiaryImageFullscreen,
     zoomImageViewerAt,
   } = controllers.photoViewer;
   const {
@@ -54,7 +55,6 @@ export function bindMediaEvents({ elements, state, pageSize, controllers, vlogMo
     renderSecretGallery,
     returnToSecretItem,
     toggleDialogImageFullscreen,
-    toggleDiaryImageFullscreen,
   } = controllers.secret;
   const {
     renderGallery,

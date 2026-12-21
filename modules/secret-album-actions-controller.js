@@ -362,7 +362,11 @@ export function createSecretAlbumActionsController({
     if (status) status.textContent = "正在删除...";
     const removedImage = images[index];
     const nextImages = images.filter((_, imageIndex) => imageIndex !== index);
-    const coverStillExists = nextImages.some((image) => image.image_url === item.coverImage);
+    const deletedCover = Boolean(item.coverImage) && (
+      removedImage?.image_url === item.coverImage ||
+      (item.coverPath && removedImage?.image_path === item.coverPath)
+    );
+    const coverStillExists = !deletedCover && Boolean(item.coverImage);
     const cover = coverStillExists
       ? { cover_image: item.coverImage || "", cover_path: item.coverPath || "" }
       : {
@@ -433,7 +437,10 @@ export function createSecretAlbumActionsController({
     const selectedSet = new Set(selected);
     const removedImages = images.filter((_, index) => selectedSet.has(index));
     const nextImages = images.filter((_, index) => !selectedSet.has(index));
-    const coverStillExists = nextImages.some((image) => image.image_url === item.coverImage);
+    const deletedCover = Boolean(item.coverImage) && removedImages.some((img) =>
+      img?.image_url === item.coverImage || (item.coverPath && img?.image_path === item.coverPath)
+    );
+    const coverStillExists = !deletedCover && Boolean(item.coverImage);
     const cover = coverStillExists ? { cover_image: item.coverImage || "", cover_path: item.coverPath || "" } : {
       cover_image: nextImages[0]?.image_url || "",
       cover_path: nextImages[0]?.image_path || "",

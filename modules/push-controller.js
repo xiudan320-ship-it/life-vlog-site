@@ -300,8 +300,9 @@ export function createPushController({
     } else if (type === "thanks") {
       openThanksDialog();
     } else if (type === "wish" || type === "shopping") {
-      await switchPage("wishlist");
-      await openWishlistDestination(type === "shopping" ? "shopping" : "wishlist");
+      if (await switchPage("wishlist")) {
+        await openWishlistDestination(type === "shopping" ? "shopping" : "wishlist");
+      }
     } else if (type === "mood_reminder") {
       await switchPage("mood");
     } else {

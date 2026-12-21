@@ -12,7 +12,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#0d100f" />
-    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/assets/generated/app-icon-180.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/generated/app-icon-32.png" />
   </head>
@@ -198,7 +197,7 @@
             <div class="food-wheel-copy">
               <p>把选择困难交给转盘。你的菜谱会自动加入候选，也可以临时添加今天想吃的。</p>
               <div class="food-option-row">
-                <input id="foodOptionInput" maxlength="20" placeholder="加一个候选，比如寿喜烧" />
+                <input id="foodOptionInput" maxlength="20" placeholder="加一个候选，比如寿喜烧" aria-label="新增候选食物" />
                 <button id="addFoodOption" type="button">加入转盘</button>
               </div>
               <div class="food-options" id="foodOptions"></div>
@@ -935,19 +934,19 @@
       </nav>
       <div class="secret-viewer-status" id="secretViewerStatus" role="status" aria-live="polite" hidden>
         <span aria-hidden="true"></span>
-        <b id="secretViewerStatusText">Loading image</b>
+        <b id="secretViewerStatusText">正在加载图片</b>
       </div>
-      <nav class="secret-viewer-toolbar" id="secretViewerToolbar" aria-label="Image viewer controls" hidden>
-        <button id="secretViewerPrev" type="button" aria-label="Previous image">‹</button>
+      <nav class="secret-viewer-toolbar" id="secretViewerToolbar" aria-label="图片查看控制" hidden>
+        <button id="secretViewerPrev" type="button" aria-label="上一张">‹</button>
         <output id="secretViewerCounter">1 / 1</output>
-        <button id="secretViewerNext" type="button" aria-label="Next image">›</button>
+        <button id="secretViewerNext" type="button" aria-label="下一张">›</button>
         <i aria-hidden="true"></i>
-        <button id="secretViewerZoomOut" type="button" aria-label="Zoom out">−</button>
+        <button id="secretViewerZoomOut" type="button" aria-label="缩小">−</button>
         <output id="secretViewerZoomValue">100%</output>
-        <button id="secretViewerZoomIn" type="button" aria-label="Zoom in">+</button>
-        <button id="secretViewerFit" type="button" aria-label="Fit image to screen"><svg class="list-icon" viewBox="0 0 24 24" focusable="false"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg></button>
+        <button id="secretViewerZoomIn" type="button" aria-label="放大">+</button>
+        <button id="secretViewerFit" type="button" aria-label="适应屏幕"><svg class="list-icon" viewBox="0 0 24 24" focusable="false"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg></button>
         <i aria-hidden="true"></i>
-        <button id="secretViewerInfo" type="button" aria-label="Show image information" aria-pressed="false">i</button>
+        <button id="secretViewerInfo" type="button" aria-label="显示图片信息" aria-pressed="false">i</button>
       </nav>
       <div class="dialog-thumbs" id="dialogThumbs" hidden></div>
       <article>
@@ -989,6 +988,7 @@
             maxlength="300"
             required
             placeholder="给这篇日记留句话"
+            aria-label="评论内容"
           />
           <button type="submit">发送</button>
         </form>

@@ -9,10 +9,16 @@ import { escapeHtml } from "./ui-formatters.js";
 import { renderListIcon } from "./list-icons.js";
 
 export function buildSecretFolderListMarkup({ folders = [], activeFolderId = "", defaultFolderId = "" }) {
+  const folderIcon = (folder) => {
+    if (folder.isFavorites) return renderListIcon("heart", "secret-folder-svg");
+    if (folder.isAll) return `<svg class="secret-folder-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/></svg>`;
+    return `<svg class="secret-folder-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.1c.7 0 1.4.3 1.8.9l1.1 1.4c.3.4.8.7 1.3.7h4.7A2.5 2.5 0 0 1 21 9.5v8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5Z"/></svg>`;
+  };
   return folders.map((folder) => `
     <button class="${activeFolderId === folder.id ? "active" : ""} ${!folder.virtual && defaultFolderId === folder.id ? "is-default" : ""} ${folder.isFavorites ? "is-favorites" : ""} ${folder.isAll ? "is-all" : ""}" type="button" data-secret-folder="${escapeHtml(folder.id)}" title="${folder.virtual ? (folder.isFavorites ? "查看所有已收藏照片" : "查看全部相册") : "右键可设为秘藏默认入口或删除文件夹"}">
-      <i class="secret-folder-glyph" aria-hidden="true"></i>
-      <span><strong>${escapeHtml(folder.name)}</strong><small>${folder.isFavorites ? `${folder.count} 张照片` : `${folder.count} 个相册${!folder.virtual && defaultFolderId === folder.id ? " · 默认入口" : ""}`}</small></span>
+      <span class="secret-folder-icon" aria-hidden="true">${folderIcon(folder)}</span>
+      <span class="secret-folder-copy"><strong>${escapeHtml(folder.name)}</strong>${!folder.virtual && defaultFolderId === folder.id ? `<small>默认入口</small>` : ""}</span>
+      <em class="secret-folder-count">${folder.count}</em>
     </button>
   `).join("");
 }
@@ -44,9 +50,8 @@ export function buildSecretFavoritesMarkup(entries = []) {
     <section class="secret-favorites-view">
       <header class="secret-collection-header">
         <div>
-          <p class="kicker">FAVORITES</p>
           <h3>已收藏</h3>
-          <p>${entries.length ? `${entries.length} 张照片 · 来自 ${albumCount} 个相册` : "还没有收藏照片，点开照片后选择收藏即可"}</p>
+          <p>${entries.length ? `${entries.length} 张照片 · 来自 ${albumCount} 个相册` : "点开照片后点心收藏，会自动归集到这里"}</p>
         </div>
       </header>
       ${entries.length
@@ -54,7 +59,7 @@ export function buildSecretFavoritesMarkup(entries = []) {
             ${entries.map(({ item, image }, index) => `
               <button class="secret-album-photo" type="button" data-secret-favorite-photo="${index}">
                 <img class="secret-progressive-image" src="${escapeHtml(image.thumbnail_url || image.image_url)}" data-full-src="${escapeHtml(image.image_url)}" alt="${escapeHtml(item.title || "收藏照片")}" loading="lazy" decoding="async" />
-                <small class="secret-photo-tag">${escapeHtml(item.title || "未命名相册")} · ${escapeHtml(normalizeSecretPhotoTags(image).slice(0, 2).join(" · "))}</small>
+                <small class="secret-photo-tag">${escapeHtml(item.title || "未命名相册")}</small>
                 <strong class="secret-photo-favorite">${renderListIcon("heart")}</strong>
               </button>
             `).join("")}
@@ -93,17 +98,17 @@ export function buildSecretCollectionMarkup({
     return `
       <article class="secret-card" data-secret-album-card="${escapeHtml(item.id)}">
         <button class="secret-card-more" type="button" data-secret-album-more="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title || "未命名相册")}：更多" aria-haspopup="menu" aria-expanded="false" aria-controls="secretAlbumMenu">•••</button>
-        ${isPinned ? `<span class="secret-card-pinned">已置顶</span>` : ""}
+        ${isPinned ? `<span class="secret-card-pinned">置顶</span>` : ""}
         <button class="secret-cover" type="button" data-secret-index="${index}">
           <span class="secret-cover-mosaic secret-cover-mosaic-1">
             ${cover
               ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(item.title || item.category || "相册封面")}" loading="lazy" decoding="async" />`
-              : `<i aria-hidden="true">Empty</i>`}
+              : `<i aria-hidden="true">暂无封面</i>`}
           </span>
-          <span class="secret-cover-count">${String(images.length).padStart(2, "0")}</span>
+          <span class="secret-cover-count">${images.length} 张</span>
         </button>
         <div class="secret-card-copy">
-          <div><p class="kicker">ALBUM</p><h3>${escapeHtml(item.title || "未命名相册")}</h3></div>
+          <div><h3>${escapeHtml(item.title || "未命名相册")}</h3></div>
           ${item.note ? `<p>${escapeHtml(item.note)}</p>` : ""}
           ${linkedTitle ? `<small>关联：${escapeHtml(linkedTitle)}</small>` : ""}
           <div class="secret-card-sort">
@@ -118,13 +123,12 @@ export function buildSecretCollectionMarkup({
   return `
     <header class="secret-collection-header">
       <div>
-        <p class="kicker">Collection</p>
         <h3>${escapeHtml(activeFolderName)}</h3>
-        <p>${visible.length ? `${visible.length} 个相册，${photoCount} 张图片` : "这里还没有相册"}</p>
+        <p>${visible.length ? `${visible.length} 个相册 · ${photoCount} 张图片` : "这里还没有相册"}</p>
       </div>
       <div class="secret-collection-actions">
         ${activeFolder ? `<button type="button" data-secret-folder-rename>重命名</button><button class="danger" type="button" data-secret-folder-delete>删除文件夹</button>` : ""}
-        <button class="primary" type="button" data-secret-create-album>新建相册</button>
+        <button class="primary" type="button" data-secret-create-album>+ 新建相册</button>
       </div>
     </header>
     ${visible.length
@@ -305,14 +309,17 @@ export function buildSecretAlbumMarkup({
           ${selectionMode && !["全部", DEFAULT_SECRET_PHOTO_TAG, FAVORITE_SECRET_PHOTO_TAG].includes(activeFilter) ? `<button class="secret-delete-tag" type="button" data-secret-delete-tag>删除当前标签</button>` : ""}
         </div>
         <div class="secret-album-grid">
-          ${displayEntries.map(({ image, index }) => `
+          ${displayEntries.map(({ image, index }) => {
+            const customTags = normalizeSecretPhotoTags(image).filter((tag) => tag !== DEFAULT_SECRET_PHOTO_TAG);
+            return `
             <button class="secret-album-photo ${selectionMode ? "selectable" : ""} ${selectedIndexes.has(index) ? "selected" : ""} ${Number(image.width) && Number(image.height) && Number(image.height) / Number(image.width) > 1.65 ? "is-long" : ""}" type="button" data-secret-photo="${index}" ${selectionMode ? `aria-pressed="${selectedIndexes.has(index)}"` : ""}>
               <img class="secret-progressive-image" src="${escapeHtml(mobile ? (image.thumbnail_url || image.image_url) : image.image_url)}" data-full-src="${escapeHtml(image.image_url)}" alt="${escapeHtml(item.title || item.category || "秘藏图片")} ${index + 1}" loading="lazy" decoding="async" />
-              <small class="secret-photo-tag">${escapeHtml(normalizeSecretPhotoTags(image).slice(0, 2).join(" · "))}</small>
+              ${customTags.length ? `<small class="secret-photo-tag">${escapeHtml(customTags.slice(0, 2).join(" · "))}</small>` : ""}
               ${image.favorite ? `<strong class="secret-photo-favorite">${renderListIcon("heart")}</strong>` : ""}
-              ${selectionMode ? `<span>${selectedIndexes.has(index) ? "已选" : String(index + 1).padStart(2, "0")}</span>` : ""}
+              ${selectionMode ? `<span class="secret-photo-check">${selectedIndexes.has(index) ? "✓" : ""}</span>` : ""}
             </button>
-          `).join("") || `<div class="empty">这个标签下还没有照片。</div>`}
+          `;
+          }).join("") || `<div class="empty">这个标签下还没有照片。</div>`}
         </div>
       </div>
     </section>

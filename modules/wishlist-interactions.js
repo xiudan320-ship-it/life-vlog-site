@@ -218,8 +218,18 @@ export function createWishlistInteractions({
     pointerState = null;
   }
 
+  function handleKeyDown(event) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const detail = event.target instanceof Element ? event.target.closest("[data-view-wish-detail]") : null;
+    if (!detail) return;
+    event.preventDefault();
+    const card = closestCard(detail);
+    onOpenDetail?.(detail.dataset.viewWishDetail || card?.dataset.wishId || "");
+  }
+
   function bind() {
     listElement.addEventListener("click", handleClick);
+    listElement.addEventListener("keydown", handleKeyDown);
     listElement.addEventListener("pointerdown", handlePointerDown);
     listElement.addEventListener("pointermove", handlePointerMove, { passive: false });
     listElement.addEventListener("pointerup", handlePointerUp);

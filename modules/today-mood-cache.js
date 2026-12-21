@@ -144,7 +144,7 @@ export function createTodayMoodCache({ storage = globalThis.localStorage } = {})
     if (!key) return false;
     try {
       storage?.removeItem?.(key);
-      storage?.removeItem?.(`${key}:savedAt`);
+      storage?.removeItem?.(savedAtKey(key));
       return true;
     } catch {
       return false;

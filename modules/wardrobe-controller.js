@@ -88,8 +88,13 @@ export function createWardrobeController({
     }
   }
 
+  let loadGeneration = 0;
+  let savingItem = false;
+
   async function load({ force = false } = {}) {
-    if (!getSession?.()) {
+    const requestUserId = getSession?.()?.user?.id || "";
+    if (!requestUserId) {
+      loadGeneration += 1;
       items = [];
       locations = [];
       loadState = "signed-out";
@@ -98,6 +103,7 @@ export function createWardrobeController({
       return;
     }
     if (loading || (loaded && !force)) return;
+    const reqGen = ++loadGeneration;
     if (!loaded) readCache();
     loading = true;
     loadState = "loading";
@@ -108,20 +114,21 @@ export function createWardrobeController({
         repository.listItems(),
         repository.listLocations(),
       ]);
+      if (reqGen !== loadGeneration || (getSession?.()?.user?.id || "") !== requestUserId) return;
       items = (resultData(itemResult, []) || []).map(normalizeItem);
       locations = resultData(locationResult, []) || [];
-      wearLogs = [];
       loaded = true;
       loadState = "ready";
       saveCache();
       setStatus("");
       render();
     } catch (error) {
+      if (reqGen !== loadGeneration || (getSession?.()?.user?.id || "") !== requestUserId) return;
       loadState = items.length ? "cached" : "error";
       setStatus(items.length ? "当前离线，正在显示上次同步的衣柜。" : `衣柜读取失败：${error.message}`);
       render();
     } finally {
-      loading = false;
+      if (reqGen === loadGeneration) loading = false;
     }
   }
 
@@ -254,7 +261,15 @@ export function createWardrobeController({
     const form = event.currentTarget;
     const saveButton = form.querySelector("[data-wardrobe-save]");
     const statusLine = form.querySelector("[data-wardrobe-form-status]");
-    if (saveButton.disabled) return;
+    if (saveButton.disabled || savingItem) return;
+    const saveUserId = getSession?.()?.user?.id || "";
+    const targetItem = activeItem;
+    const baseImages = [...editorImages];
+    const filesSnapshot = [...pendingFiles];
+    const urlsSnapshot = [...pendingUrls];
+    const removedSnapshot = [...removedPaths];
+    const uploadedPaths = [];
+    savingItem = true;
     saveButton.disabled = true;
     statusLine.textContent = "正在整理照片…";
     try {
@@ -262,21 +277,29 @@ export function createWardrobeController({
       const itemName = String(formData.get("name") || "").trim();
       if (!itemName) throw new Error("请给这件衣服起个名字。");
       const uploaded = [];
-      const total = pendingFiles.length + pendingUrls.length;
+      const total = filesSnapshot.length + urlsSnapshot.length;
       let current = 0;
-      for (const pending of pendingFiles) {
+      for (const pending of filesSnapshot) {
         current += 1;
         const media = await uploadFile(pending.file, `wardrobe-${Date.now()}-${current}`, current, total, (message) => { statusLine.textContent = message; });
         if (!media) throw new Error("照片上传失败，请重试。");
-        uploaded.push(normalizeImage({ ...media, role: pending.role, name: pending.file.name }, editorImages.length + uploaded.length));
+        if (media.image_path) uploadedPaths.push(media.image_path);
+        if (media.thumbnail_path) uploadedPaths.push(media.thumbnail_path);
+        uploaded.push(normalizeImage({ ...media, role: pending.role, name: pending.file.name }, baseImages.length + uploaded.length));
       }
-      for (const pending of pendingUrls) {
+      for (const pending of urlsSnapshot) {
         current += 1;
         statusLine.textContent = `${current}/${total} · 正在导入图片链接…`;
         const media = await importUrl(pending.url, `wardrobe-link-${Date.now()}-${current}`);
-        uploaded.push(normalizeImage({ image_url: media.url, image_path: `r2:${media.key}`, thumbnail_url: media.url, role: pending.role }, editorImages.length + uploaded.length));
+        const r2Path = `r2:${media.key}`;
+        uploadedPaths.push(r2Path);
+        uploaded.push(normalizeImage({ image_url: media.url, image_path: r2Path, thumbnail_url: media.url, role: pending.role }, baseImages.length + uploaded.length));
       }
-      const images = [...editorImages, ...uploaded];
+      if ((getSession?.()?.user?.id || "") !== saveUserId) {
+        throw new Error("账号已变更，已取消保存。");
+      }
+      const images = [...baseImages, ...uploaded];
+      const newId = targetItem ? targetItem.id : uid();
       const record = {
         name: itemName,
         item_type: formData.get("item_type") || "item",
@@ -293,21 +316,23 @@ export function createWardrobeController({
         images,
         updated_at: new Date().toISOString(),
       };
-      const result = activeItem
-        ? await repository.updateItem(activeItem.id, record)
-        : await repository.insertItem({ id: uid(), ...record, is_favorite: false, wear_count: 0, created_at: new Date().toISOString() });
-      const saved = normalizeItem(resultData(result, activeItem ? { ...activeItem, ...record } : record));
-      if (activeItem) items = items.map((item) => item.id === activeItem.id ? saved : item);
+      const result = targetItem
+        ? await repository.updateItem(targetItem.id, record)
+        : await repository.insertItem({ id: newId, ...record, is_favorite: false, wear_count: 0, created_at: new Date().toISOString() });
+      const saved = normalizeItem(resultData(result, targetItem ? { ...targetItem, ...record } : { id: newId, ...record }));
+      if (targetItem) items = items.map((item) => item.id === targetItem.id ? saved : item);
       else items.unshift(saved);
-      for (const path of [...new Set(removedPaths.filter(Boolean))]) await deleteAsset(path).catch(() => {});
+      for (const path of [...new Set(removedSnapshot.filter(Boolean))]) await deleteAsset(path).catch(() => {});
       saveCache();
       render();
-      editor.close();
-      notify(activeItem ? "衣柜卡已更新" : "衣服已收入衣柜", { kind: "success" });
-      await onExperience(activeItem ? "wardrobeEdit" : "wardrobe");
+      if (editor.open) editor.close();
+      notify(targetItem ? "衣柜卡已更新" : "衣服已收入衣柜", { kind: "success" });
+      await onExperience(targetItem ? "wardrobeEdit" : "wardrobe");
     } catch (error) {
+      for (const path of [...new Set(uploadedPaths.filter(Boolean))]) await deleteAsset(path).catch(() => {});
       statusLine.textContent = error.message || "保存失败，请稍后重试。";
     } finally {
+      savingItem = false;
       saveButton.disabled = false;
     }
   }

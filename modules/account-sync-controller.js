@@ -141,9 +141,11 @@ export function createAccountSyncController({
       return;
     }
   
+    const userId = state.session.user.id;
     const { data, error } = await householdRepository.list("gratitude_notes", {
       order: [{ column: "created_at", ascending: false }],
     });
+    if (state.session?.user?.id !== userId) return;
     if (error) {
       state.gratitudeNotes = [];
       if (els.thanksStatus) {
@@ -449,6 +451,7 @@ export function createAccountSyncController({
         updateCloudSyncStatus();
         health?.setSync("ok", 200);
       } catch (error) {
+        if (!state.session || state.session.user.id !== userId) return;
         state.cloudSyncAvailable = false;
         state.accountDataState = "error";
         health?.setSync(error?.kind || "unknown", error?.status);

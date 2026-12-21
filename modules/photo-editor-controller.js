@@ -48,16 +48,24 @@ export function createPhotoEditorController({
       return;
     }
 
+    const editingPhotoSnapshot = state.editingPhoto;
+    const editingImagesSnapshot = [...state.editingImages];
+    const editingFilesSnapshot = new Map(state.editingImageFiles);
+    const removedPathsSnapshot = new Set(state.editingRemovedPaths);
+    const saveUserId = state.session.user.id;
     const takenAt = els.editDateInput.value || toDateInputValue(new Date());
     const title = els.editTitleInput.value.trim();
+    const noteText = els.editNoteInput.value.trim();
+    const category = els.editCategoryInput.value;
+    const isPublic = els.editPublicInput.value === "true";
     const nextImages = [];
     const newlyUploadedPaths = [];
     saving = true;
     els.saveEditStatus.textContent = "正在处理图片...";
 
     try {
-      for (const [index, image] of state.editingImages.entries()) {
-        const replacement = state.editingImageFiles.get(index);
+      for (const [index, image] of editingImagesSnapshot.entries()) {
+        const replacement = editingFilesSnapshot.get(index);
         if (!replacement) {
           nextImages.push(image);
           continue;
@@ -67,7 +75,7 @@ export function createPhotoEditorController({
           replacement,
           `${slugify(title || "photo")}-edit-${index + 1}`,
           index + 1,
-          state.editingImages.length
+          editingImagesSnapshot.length
         );
         if (!uploaded) throw new Error("替换图片上传失败。");
         nextImages.push(uploaded);
@@ -76,20 +84,24 @@ export function createPhotoEditorController({
         if (uploaded.motion_path) newlyUploadedPaths.push(uploaded.motion_path);
         if (uploaded.poster_path) newlyUploadedPaths.push(uploaded.poster_path);
         if (uploaded.video_path) newlyUploadedPaths.push(uploaded.video_path);
-        if (image.image_path) state.editingRemovedPaths.add(image.image_path);
-        if (image.thumbnail_path) state.editingRemovedPaths.add(image.thumbnail_path);
-        if (image.motion_path) state.editingRemovedPaths.add(image.motion_path);
-        if (image.poster_path) state.editingRemovedPaths.add(image.poster_path);
-        if (image.video_path) state.editingRemovedPaths.add(image.video_path);
+        if (image.image_path) removedPathsSnapshot.add(image.image_path);
+        if (image.thumbnail_path) removedPathsSnapshot.add(image.thumbnail_path);
+        if (image.motion_path) removedPathsSnapshot.add(image.motion_path);
+        if (image.poster_path) removedPathsSnapshot.add(image.poster_path);
+        if (image.video_path) removedPathsSnapshot.add(image.video_path);
+      }
+
+      if (state.session?.user?.id !== saveUserId) {
+        throw new Error("账号已切换，已取消保存。");
       }
 
       const primaryImage = nextImages[0];
       const updates = {
         title,
-        note: composeDiaryStoredNote(els.editNoteInput.value.trim(), nextImages),
-        category: els.editCategoryInput.value,
+        note: composeDiaryStoredNote(noteText, nextImages),
+        category,
         taken_at: takenAt,
-        is_public: els.editPublicInput.value === "true",
+        is_public: isPublic,
         image_path: primaryImage.image_path || "",
         image_url: primaryImage.image_url,
         width: primaryImage.width,
@@ -97,11 +109,11 @@ export function createPhotoEditorController({
       };
 
       els.saveEditStatus.textContent = "正在保存...";
-      const { error } = await diaryRepository.updateOwned(state.editingPhoto.id, updates);
+      const { error } = await diaryRepository.updateOwned(editingPhotoSnapshot.id, updates);
       if (error) throw error;
 
       const nextImagePaths = new Set(nextImages.flatMap(getStoredPhotoMediaPaths));
-      const pathsToRemove = [...state.editingRemovedPaths].filter(
+      const pathsToRemove = [...removedPathsSnapshot].filter(
         (path) => path && !nextImagePaths.has(path)
       );
       if (pathsToRemove.length) {

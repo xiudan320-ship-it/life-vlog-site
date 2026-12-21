@@ -31,6 +31,7 @@ export function createDiaryComposerController({
   loadPhotos,
   switchPage,
   renderUploadCenter,
+  openUploadCenter,
   confirmAction,
 }) {
   const els = elements;
@@ -274,21 +275,33 @@ export function createDiaryComposerController({
       });
     }
 
+    const uploadedPaths = images.flatMap((img) => [img.image_path, img.thumbnail_path, img.motion_path, img.poster_path, img.video_path]).filter(Boolean);
     const session = getSession();
+    const expectedUserId = payload.userId || session?.user?.id || "";
+    if (!session?.user?.id || (expectedUserId && session.user.id !== expectedUserId)) {
+      if (uploadedPaths.length) void assets.deletePaths?.(uploadedPaths).catch(() => {});
+      throw new Error("登录状态已变更，请重新登录后发布。");
+    }
     const primaryImage = images[0];
     const { error } = await repository.insert({
       user_id: session.user.id,
       title: payload.title || "",
       note: composeDiaryStoredNote(payload.note || "", images),
       category: payload.category || "日常",
-      taken_at: payload.takenAt || new Date().toISOString().slice(0, 10),
+      taken_at: payload.takenAt || getDefaultDate(),
       is_public: payload.isPublic !== false,
       image_path: primaryImage.image_path,
       image_url: primaryImage.image_url,
       width: primaryImage.width,
       height: primaryImage.height,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (uploadedPaths.length) void assets.deletePaths?.(uploadedPaths).catch(() => {});
+      throw new Error(error.message);
+    }
+    if (queued && payload.id) {
+      await queue.remove(payload.id).catch(() => {});
+    }
 
     if (!queued) {
       els.uploadForm.reset();
@@ -407,8 +420,8 @@ export function createDiaryComposerController({
       if (!items.length) return;
       setStatus(`正在补传队列中的 ${items.length} 篇日记...`);
       for (const item of items) {
+        if (getSession()?.user?.id !== session.user.id) break;
         await publish(item, { queued: true });
-        await queue.remove(item.id);
       }
       setStatus("上传队列已清空。");
     } catch (error) {
@@ -612,10 +625,15 @@ export function createDiaryComposerController({
     els.uploadForm.addEventListener("change", syncDraftFromInput);
     els.clearDiaryDraft?.addEventListener("click", () => { void clearComposerDraft(); });
     els.uploadCenterLink?.addEventListener("click", () => {
+      if (typeof openUploadCenter === "function") {
+        void openUploadCenter();
+        return;
+      }
       document.getElementById("accountSettingsButton")?.click();
       window.setTimeout(() => {
+        document.getElementById("settings-tab-settingsStorage")?.click();
         document.getElementById("settingsUploads")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 120);
+      }, 220);
     });
     els.photoDrop.addEventListener("paste", handlePaste);
     els.photoLinkAdd?.addEventListener("click", () => addImageLinks());

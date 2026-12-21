@@ -46,7 +46,7 @@ test("Tokyo 18:00 reminder skips recorded users and deduplicates retries; backup
   assert.equal(await run("20 18 * * *", { DB: { prepare(sql) {
     backupQueries.push(sql);
     throw new Error("backup fixture: stop before storage operations");
-  } } }), 2);
+  } } }), 1);
   assert.equal(backupQueries.length, 2);
   assert.ok(backupQueries.every(sql => sql.startsWith("select * from ")));
   assert.equal(notifications.length, 1);

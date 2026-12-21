@@ -119,7 +119,7 @@ export function createSecretPinController({
     manageMode = false;
     setupValue = "";
     setDialogMode(readPinRecord() ? "unlock" : "setup");
-    els.secretPinDialog?.showModal();
+    if (els.secretPinDialog && !els.secretPinDialog.open) els.secretPinDialog.showModal();
   }
 
   function openSettings() {
@@ -204,8 +204,7 @@ export function createSecretPinController({
   }
 
   function resetSession() {
-    unlockedAt = 0;
-    leftAt = 0;
+    clearUnlockState();
     entry = "";
     setupValue = "";
     manageMode = false;

@@ -77,7 +77,7 @@ test("R2 audit preserves keys alongside literal percent signs, spaces, and libra
         {
           image_path: "r2:user/photos/with space.jpg",
           image_url: "https://assets.example.test/user/photos/with%20space.jpg",
-          note: `打了 50% 折扣\n\n<!--life-vlog-media:${encodeURIComponent(JSON.stringify([{ image_path: "r2:user/photos/embedded.jpg" }]))}-->`,
+          note: `打了 50% 折扣\n\n<!--life-vlog-media:${encodeURIComponent(JSON.stringify([{ image_path: "r2:123e4567-e89b-12d3-a456-426614174000/photos/1734000000000-ab12cd34-embedded.jpg" }]))}-->`,
         },
       ],
       "from library_documents": [
@@ -92,7 +92,7 @@ test("R2 audit preserves keys alongside literal percent signs, spaces, and libra
         truncated: false,
         objects: [
           { key: "user/photos/with space.jpg", size: 100, uploaded: "2026-08-20T00:00:00.000Z" },
-          { key: "user/photos/embedded.jpg", size: 120, uploaded: "2026-08-20T00:00:00.000Z" },
+          { key: "123e4567-e89b-12d3-a456-426614174000/photos/1734000000000-ab12cd34-embedded.jpg", size: 120, uploaded: "2026-08-20T00:00:00.000Z" },
           { key: "user/library/chapter-1.jpg", size: 140, uploaded: "2026-08-20T00:00:00.000Z" },
         ],
       },

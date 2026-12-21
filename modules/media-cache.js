@@ -73,7 +73,8 @@ export function createMediaCacheService({
     cacheName,
     urls,
     maxBytes,
-    maxDownloads = 4
+    maxDownloads = 4,
+    { pruneUnlisted = true } = {}
   ) {
     if (!cacheStorage) {
       return {
@@ -122,11 +123,24 @@ export function createMediaCacheService({
       usedBytes += bytes;
     }
 
-    await Promise.all(
-      existingRequests
-        .filter((request) => !keep.has(request.url))
-        .map((request) => cache.delete(request))
-    );
+    if (pruneUnlisted) {
+      await Promise.all(
+        existingRequests
+          .filter((request) => !keep.has(request.url))
+          .map((request) => cache.delete(request))
+      );
+    } else {
+      for (const request of existingRequests) {
+        if (keep.has(request.url)) continue;
+        const cached = await cache.match(request);
+        const bytes = cached ? await getCachedResponseBytes(cached) : 0;
+        if (usedBytes + bytes <= maxBytes) {
+          usedBytes += bytes;
+        } else {
+          await cache.delete(request);
+        }
+      }
+    }
     return {
       cached: keep.size,
       downloaded: downloads,
@@ -136,11 +150,11 @@ export function createMediaCacheService({
     };
   }
 
-  function fillWithinCapacity(cacheName, urls, maxBytes, maxDownloads = 4) {
+  function fillWithinCapacity(cacheName, urls, maxBytes, maxDownloads = 4, options = {}) {
     const previous = fillChains.get(cacheName) || Promise.resolve();
     const task = previous
       .catch(() => {})
-      .then(() => fillWithinCapacityNow(cacheName, urls, maxBytes, maxDownloads));
+      .then(() => fillWithinCapacityNow(cacheName, urls, maxBytes, maxDownloads, options));
     fillChains.set(cacheName, task);
     return task.finally(() => {
       if (fillChains.get(cacheName) === task) fillChains.delete(cacheName);

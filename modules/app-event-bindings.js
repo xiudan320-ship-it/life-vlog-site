@@ -61,7 +61,9 @@ export function bindAppEvents({
   const {
     setExpanded: setWeekendExpanded,
   } = controllers.weekend;
-  const { reopenAfterChildDialog: reopenSettingsAfterChildDialog } = controllers.settingsShell;
+  const reopenSettingsAfterChildDialog = () => {
+    if (controllers.settingsShell?.isLoaded) controllers.settingsShell.reopenAfterChildDialog();
+  };
   const {
     login: loginWithPassword,
     resetEmailRecoveryUi,
@@ -114,8 +116,9 @@ export function bindAppEvents({
   });
   els.themeToggle.addEventListener("click", toggleTheme);
   els.recipesToolOpen?.addEventListener("click", () => {
-    switchPage("recipes", { restoreScroll: false, focusHeading: false });
-    els.recipesPage?.scrollIntoView({ behavior: "smooth", block: "start" });
+    void switchPage("recipes", { restoreScroll: false, focusHeading: false }).then((opened) => {
+      if (opened) els.recipesPage?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   });
   els.brand?.addEventListener("click", (event) => {
     event.preventDefault();
@@ -261,14 +264,20 @@ export function bindAppEvents({
   return {
     bindRouteEvents: (page) => {
       if (page === "settings") {
-        settingsModulePromise ||= import("./settings-event-bindings.js");
+        settingsModulePromise ||= import("./settings-event-bindings.js").catch((error) => {
+          settingsModulePromise = null;
+          throw error;
+        });
         return settingsModulePromise.then(({ bindSettingsEvents }) => {
           if (settingsBound) return;
           settingsBound = true;
           return bindSettingsEvents({ elements, state, controllers, core });
         });
       }
-      contentFormModulePromise ||= import("./content-form-event-bindings.js");
+      contentFormModulePromise ||= import("./content-form-event-bindings.js").catch((error) => {
+        contentFormModulePromise = null;
+        throw error;
+      });
       return contentFormModulePromise.then(({ bindContentFormEvents }) => (
         bindContentFormEvents({ elements, state, controllers })
       ));

@@ -519,7 +519,7 @@ export function createCloudflareApiFixture({
       }
       if (name === "move_family_item_to_trash") {
         const itemType = payload.p_item_type;
-        const table = { wish: "wishes", recipe: "recipes", weekend: "weekend_plans", anniversary: "anniversaries", gratitude: "gratitude_notes" }[itemType];
+        const table = { photo: "photos", secret: "secret_items", wish: "wishes", recipe: "recipes", weekend: "weekend_plans", anniversary: "anniversaries", gratitude: "gratitude_notes" }[itemType];
         const rows = table ? rowsFor(table, tables) : [];
         const index = rows.findIndex((row) => row.id === payload.p_item_id);
         if (index < 0) {

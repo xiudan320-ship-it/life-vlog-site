@@ -8,6 +8,7 @@ export function createPhotoFavoritesStore({ repository, logger = console } = {})
   let ids = new Set();
   let dataState = "idle";
   let cloudAvailable = false;
+  let generation = 0;
 
   function has(photoOrId) {
     const id = normalizeFavoritePhotoId(
@@ -17,6 +18,7 @@ export function createPhotoFavoritesStore({ repository, logger = console } = {})
   }
 
   function reset(nextState = "idle") {
+    generation += 1;
     ids = new Set();
     dataState = nextState;
     cloudAvailable = false;
@@ -29,8 +31,10 @@ export function createPhotoFavoritesStore({ repository, logger = console } = {})
   }
 
   async function synchronize() {
+    const requestGen = ++generation;
     try {
       const { data, error } = await repository.listFavorites();
+      if (requestGen !== generation) return { data: [...ids], error: null };
       if (error) throw error;
       ids = new Set(
         (data || [])
@@ -41,6 +45,7 @@ export function createPhotoFavoritesStore({ repository, logger = console } = {})
       cloudAvailable = true;
       return { data: [...ids], error: null };
     } catch (error) {
+      if (requestGen !== generation) return { data: [...ids], error: null };
       markError({ clear: true });
       logger?.warn?.("Favorite sync failed:", error);
       return { data: [], error };

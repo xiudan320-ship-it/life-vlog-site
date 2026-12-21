@@ -16,11 +16,16 @@ export function createSecretDataService({
   setLastSyncAt = () => {},
 } = {}) {
   let loadPromise = null;
+  let loadUserId = null;
+  let loadGen = 0;
 
   async function load() {
-    if (loadPromise) return loadPromise;
-    loadPromise = (async () => {
-      if (!getDatabase() || !getSession()) {
+    const requestUserId = getSession()?.user?.id || "";
+    if (loadPromise && loadUserId === requestUserId) return loadPromise;
+    const reqGen = ++loadGen;
+    loadUserId = requestUserId;
+    const task = (async () => {
+      if (!getDatabase() || !requestUserId) {
         setItems([]);
         setFolders([]);
         setCloudAvailable(false);
@@ -31,6 +36,9 @@ export function createSecretDataService({
         repository.listItems(),
         repository.listFolders(),
       ]);
+      if (reqGen !== loadGen || (getSession()?.user?.id || "") !== requestUserId) {
+        return { items: [], folders: [], available: false };
+      }
       if (itemsResponse.error) throw itemsResponse.error;
       if (foldersResponse.error) throw foldersResponse.error;
 
@@ -43,13 +51,19 @@ export function createSecretDataService({
       return { items, folders, available: true };
     })()
       .catch((error) => {
-        setCloudAvailable(false);
+        if (reqGen === loadGen && (getSession()?.user?.id || "") === requestUserId) {
+          setCloudAvailable(false);
+        }
         throw error;
       })
       .finally(() => {
-        loadPromise = null;
+        if (loadPromise === task) {
+          loadPromise = null;
+          loadUserId = null;
+        }
       });
-    return loadPromise;
+    loadPromise = task;
+    return task;
   }
 
   return Object.freeze({ load });

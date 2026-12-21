@@ -36,7 +36,7 @@ const nonCoreChunkPrefixes = [
 ];
 for (const prefix of nonCoreChunkPrefixes) {
   assert.ok(
-    !precacheUrls.some((url) => url.includes(`/assets/${prefix}`)),
+    !precacheUrls.some((url) => url.replace(/^\/+/, "").startsWith(`assets/${prefix}`)),
     `non-core chunk ${prefix} was included in the precache manifest`
   );
 }

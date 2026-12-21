@@ -177,8 +177,9 @@ export function createSocialController({
         openThanksDialog();
       } else if (type === "wish" || type === "shopping") {
         closeNotificationsPanel();
-        await switchPage("wishlist");
-        await openWishlistDestination(type === "shopping" ? "shopping" : "wishlist");
+        if (await switchPage("wishlist")) {
+          await openWishlistDestination(type === "shopping" ? "shopping" : "wishlist");
+        }
       } else if (type === "mood_reminder") {
         closeNotificationsPanel();
         await switchPage("mood");

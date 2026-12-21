@@ -2,7 +2,11 @@ export function createRouteControllerOptionsLoader(context) {
   let optionsPromise = null;
   return () => {
     optionsPromise ||= import("./routes/controller-options.js")
-      .then(({ createRouteControllerOptions }) => createRouteControllerOptions(context));
+      .then(({ createRouteControllerOptions }) => createRouteControllerOptions(context))
+      .catch((error) => {
+        optionsPromise = null;
+        throw error;
+      });
     return optionsPromise;
   };
 }

@@ -303,13 +303,21 @@ export function createShellControllerAssembly({
           confirmAction: core.confirmAction,
           showToast: appFeedbackView.showMiniToast,
         }),
-      );
+      ).catch((error) => {
+        libraryControllerPromise = null;
+        throw error;
+      });
     }
     return libraryControllerPromise;
   }
   const libraryController = {
     loadLibrary: async (...args) => (await getLibraryController()).loadLibrary(...args),
     openLibrary: async (...args) => (await getLibraryController()).openLibrary(...args),
+    resetLibrary: () => {
+      if (libraryControllerPromise) {
+        void libraryControllerPromise.then((ctrl) => ctrl?.resetForUser?.()).catch(() => {});
+      }
+    },
   };
   const { loadLibrary, openLibrary } = libraryController;
 

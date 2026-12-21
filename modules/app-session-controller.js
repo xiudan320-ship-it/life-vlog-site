@@ -137,6 +137,11 @@ export function createAppSessionController({
     state.foodOptionsCloudAvailable = false;
     state.profilePreferencesCloudAvailable = false;
     state.thanksColorCloudAvailable = false;
+    state.photos = [];
+    state.pendingNewPhotos = [];
+    state.photoCommentPreviewMap = new Map();
+    state.galleryRenderSignature = "";
+    state.familyLevelProfiles = [];
     state.gratitudeNotes = [];
     state.secretItems = [];
     state.secretFolders = [];
@@ -151,6 +156,7 @@ export function createAppSessionController({
     state.familyInvitations = [];
     state.familyMemberMap = new Map();
     controllers.wardrobe?.get?.()?.clear?.();
+    actions.resetLibrary?.();
     state.photoComments = [];
     state.activeDialogPhoto = null;
     state.cloudSyncInFlight = null;
@@ -171,10 +177,16 @@ export function createAppSessionController({
     state.cloudDb.auth.onAuthStateChange((_event, nextSession) => {
       const previousUserId = state.session?.user?.id || "";
       const nextUserId = nextSession?.user?.id || "";
-      if (previousUserId !== nextUserId) controllers.secretPin.resetSession();
+      if (previousUserId !== nextUserId) {
+        controllers.secretPin.resetSession();
+        resetSignedOutState();
+      }
       state.session = nextSession;
       updateAuthUI({ activatePage: localSessionReady });
-      actions.renderCachedPhotoFeed(state.session?.user?.id || "public");
+      const renderedCached = actions.renderCachedPhotoFeed(state.session?.user?.id || "public");
+      if (!renderedCached && previousUserId !== nextUserId) {
+        actions.renderGallery?.();
+      }
       if (localSessionReady) void synchronizeRemoteSession();
     });
 
@@ -197,15 +209,22 @@ export function createAppSessionController({
       syncTasks.push(actions.loadNotifications());
       syncTasks.push(actions.processDiaryUploadQueue());
       syncTasks.push(actions.syncExistingPushSubscription());
-      if (state.session.user.id !== state.syncedUserId) {
-        state.syncedUserId = state.session.user.id;
-        syncTasks.push(actions.synchronizeAccountData());
+      const syncUserId = state.session.user.id;
+      if (syncUserId !== state.syncedUserId) {
+        syncTasks.push(
+          Promise.resolve(actions.synchronizeAccountData()).then((result) => {
+            if (state.session?.user?.id === syncUserId && state.accountDataState === "ready") {
+              state.syncedUserId = syncUserId;
+            }
+            return result;
+          })
+        );
       }
     }
     const results = await Promise.allSettled(syncTasks);
     const rejected = results.find((result) => result.status === "rejected");
     if (rejected) health?.setSync(rejected.reason?.kind || "unknown", rejected.reason?.status);
-    else if (state.session) health?.setSync("ok", 200);
+    else if (state.session && state.accountDataState !== "error") health?.setSync("ok", 200);
     await actions.renderOverview();
     const params = new URLSearchParams(locationTarget.search);
     if (params.has("pushPhoto") || params.has("pushType")) void actions.openPushDestination();

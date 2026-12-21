@@ -27,26 +27,20 @@ export function createTrashController({
   renderTrashItems,
 }) {
 
-  async function createTrashItem(itemType, itemId, label, payload) {
+  const inFlightTrashIds = new Set();
+
+  async function createTrashItem(itemType, itemId, label) {
     if (!state.cloudDb || !state.session || !itemId) return false;
-    const deletedAt = new Date();
-    const expiresAt = new Date(deletedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
-    const trashId = crypto.randomUUID();
-    const { error } = await householdRepository.insert("trash_items", {
-      id: trashId,
-      user_id: state.session.user.id,
-      item_type: itemType,
-      item_id: itemId,
-      label: String(label || "").slice(0, 120),
-      payload,
-      deleted_at: deletedAt.toISOString(),
-      expires_at: expiresAt.toISOString(),
+    const { data, error } = await householdRepository.rpc("move_family_item_to_trash", {
+      p_item_type: itemType,
+      p_item_id: itemId,
+      p_label: String(label || "").slice(0, 120),
     });
     if (error) {
-      console.warn("Trash write failed:", error);
+      console.warn("Trash move RPC failed:", error);
       return false;
     }
-    return trashId;
+    return data?.trash_id || true;
   }
   
   async function snapshotPhotoCommentsForTrash(photoId) {
@@ -104,8 +98,11 @@ export function createTrashController({
         .filter(Boolean);
     }
     if (item?.item_type === "recipe") {
-      const cover = String(payload.cover_image || "");
-      return cover.startsWith("r2:") ? [cover] : [];
+      const cover = String(payload.cover_image || "").trim();
+      if (cover.startsWith("r2:")) return [cover];
+      const match = cover.match(/^https?:\/\/[^/]+\.r2\.dev\/(.+)$/i);
+      if (match?.[1]) return [`r2:${decodeURIComponent(match[1].split("?")[0])}`];
+      return [];
     }
     return [];
   }
@@ -118,7 +115,9 @@ export function createTrashController({
   }
   
   async function restoreTrashItem(item) {
-    if (!item || !state.cloudDb || !state.session) return;
+    if (!item || !state.cloudDb || !state.session || inFlightTrashIds.has(item.id)) return;
+    inFlightTrashIds.add(item.id);
+    try {
     const { error: restoreError } = await householdRepository.rpc("restore_trash_item", {
       p_trash_id: item.id,
     });
@@ -136,10 +135,15 @@ export function createTrashController({
       synchronizeAccountData(),
     ]);
     await renderTrashItems();
+    } finally {
+      inFlightTrashIds.delete(item.id);
+    }
   }
-  
+
   async function permanentlyDeleteTrashItem(item) {
-    if (!item) return;
+    if (!item || inFlightTrashIds.has(item.id)) return;
+    inFlightTrashIds.add(item.id);
+    try {
     const confirmed = await confirmAction({
       eyebrow: "永久删除",
       title: "彻底删除这条记录？",
@@ -160,6 +164,9 @@ export function createTrashController({
     if (paths.length) cleanupStoredImagePaths(paths).catch(() => {});
     showMiniToast("已永久删除", { kind: "success" });
     await renderTrashItems();
+    } finally {
+      inFlightTrashIds.delete(item.id);
+    }
   }
   
   function getTrashOwnershipLabel(item) {
@@ -200,22 +207,22 @@ export function createTrashController({
       triggerButton.textContent = "删除中";
     }
   
+    if (inFlightTrashIds.has(photo.id)) return false;
+    inFlightTrashIds.add(photo.id);
     try {
-      const comments = await snapshotPhotoCommentsForTrash(photo.id);
-      const trashPayload = { ...photo, comments };
-      const trashSaved = await createTrashItem("photo", photo.id, getPhotoLabel(photo), trashPayload);
-      if (!trashSaved) throw new Error("无法写入回收站，已取消删除。");
-      const { data: deletedRows, error: deleteError } = deletingAnotherMemberPhoto
-        ? await householdRepository.rpc("admin_delete_photo", { p_photo_id: photo.id })
-        : await diaryRepository.remove(photo.id, { select: "id" });
-  
-      if (deleteError) {
-        await rollbackTrashItem(trashSaved);
-        throw new Error(`数据库删除失败：${deleteError.message}`);
-      }
-      if (!deletedRows?.length) {
-        await rollbackTrashItem(trashSaved);
-        throw new Error("数据库没有删除任何记录，请确认 Cloudflare D1 权限和表结构已部署。");
+      const { error: moveError } = deletingAnotherMemberPhoto
+        ? await householdRepository.rpc("admin_delete_photo", {
+            p_photo_id: photo.id,
+            p_label: getPhotoLabel(photo),
+            p_move_to_trash: true,
+          })
+        : await householdRepository.rpc("move_family_item_to_trash", {
+            p_item_type: "photo",
+            p_item_id: photo.id,
+            p_label: getPhotoLabel(photo),
+          });
+      if (moveError) {
+        throw new Error(`无法移入回收站：${moveError.message}`);
       }
   
       state.photos = state.photos.filter((item) => item.id !== photo.id);
@@ -233,6 +240,8 @@ export function createTrashController({
         triggerButton.textContent = originalButtonText;
       }
       return false;
+    } finally {
+      inFlightTrashIds.delete(photo.id);
     }
   }
   

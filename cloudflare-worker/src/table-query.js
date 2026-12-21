@@ -100,6 +100,11 @@ export function denormalizeRow(table, row) {
 }
 
 export function parseOrderSql(url, config) {
+  const defaultColumn = config.columns.includes("created_at")
+    ? "created_at"
+    : config.columns.includes("deleted_at")
+      ? "deleted_at"
+      : config.columns[0];
   const rawOrders = url.searchParams.get("orders");
   if (rawOrders !== null) {
     let parsed;
@@ -109,14 +114,15 @@ export function parseOrderSql(url, config) {
       badRequest("orders 必须是合法 JSON 数组。");
     }
     if (!Array.isArray(parsed)) badRequest("orders 必须是 JSON 数组。");
+    if (parsed.length > 5) badRequest("orders 最多支持 5 个排序字段。");
     const clauses = parsed
       .filter((entry) => entry && typeof entry === "object" && config.columns.includes(String(entry.column || "")))
       .map((entry) => `${entry.column} ${entry.ascending === true ? "asc" : "desc"}`);
     if (clauses.length) return clauses.join(", ");
   }
-  const orderColumn = url.searchParams.get("order") || "created_at";
+  const orderColumn = url.searchParams.get("order") || defaultColumn;
   const orderDirection = url.searchParams.get("ascending") === "true" ? "asc" : "desc";
-  const safeOrder = config.columns.includes(orderColumn) ? orderColumn : "created_at";
+  const safeOrder = config.columns.includes(orderColumn) ? orderColumn : defaultColumn;
   return `${safeOrder} ${orderDirection}`;
 }
 
@@ -337,7 +343,9 @@ export async function prepareUpsertRows(env, table, config, rawRows, user, getFa
       if (config.ownerColumn) effective[config.ownerColumn] = existing[config.ownerColumn];
       if (config.columns.includes("created_at")) effective.created_at = existing.created_at;
     }
-    mergeUserProfileMonotonic(existing, effective, inputColumns);
+    if (table === "user_profiles") {
+      mergeUserProfileMonotonic(existing, effective, inputColumns);
+    }
     const conflictKey = conflictColumns.map((column) => String(effective[column])).join("\u0000");
     if (seenConflictKeys.has(conflictKey)) conflict("The request contains duplicate conflict targets.");
     seenConflictKeys.add(conflictKey);
@@ -393,9 +401,13 @@ export function hasEmptyInFilter(filters) {
   return filters.some((filter) => filter.op === "in" && filter.value.length === 0);
 }
 
-export async function findRowsOutsideWriteScope(env, table, config, filters) {
+export async function findRowsOutsideWriteScope(env, table, config, filters, user, getFamilyUserIds) {
+  // Only check within the caller's READ scope so update/delete can never be used
+  // as a cross-user/cross-family existence oracle on private tables.
+  if (config.scope === "own" || !config.writeScope) return false;
   const values = [];
-  const clauses = buildFilterSql(config, filters, values);
+  const readScope = await buildScopeSql(env, table, config, user, values, false, getFamilyUserIds);
+  const clauses = [...readScope, ...buildFilterSql(config, filters, values)];
   const rows = await env.DB.prepare(`select 1 from ${table} where ${clauses.join(" and ")} limit 1`)
     .bind(...values)
     .first();

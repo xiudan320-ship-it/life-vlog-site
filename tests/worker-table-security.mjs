@@ -337,3 +337,47 @@ for (const [type, table, labelColumn] of [["recipe", "recipes", "name"], ["weeke
     }
   });
 }
+
+test("blocks direct client writes to trash_items and notifications, and prevents cross-user existence oracle", async () => {
+  const fixture = createWorkerFixture();
+  try {
+    seed(fixture, "insert into secret_items (id, user_id, title) values (?, ?, ?)", "secret-member-1", "member", "Top Secret");
+    const oracleAttempt = await request(fixture, "outsider", "secret_items", "delete", null, [
+      { column: "title", op: "eq", value: "Top Secret" },
+    ]);
+    assert.equal(oracleAttempt.response.status, 200, "private own-scoped tables must not return 403 oracle for other users' rows");
+    assert.equal(oracleAttempt.body.count, 0);
+
+    const forgedTrash = await request(fixture, "owner", "trash_items", "insert", {
+      item_type: "photo",
+      item_id: "fake",
+      label: "fake",
+      payload: { user_id: "outsider" },
+      deleted_at: "2026-01-01T00:00:00.000Z",
+      expires_at: "2026-01-02T00:00:00.000Z",
+    });
+    assert.equal(forgedTrash.response.status, 403);
+
+    const forgedNotif = await request(fixture, "owner", "notifications", "insert", {
+      actor_id: "outsider",
+      type: "comment",
+      body: "spoof",
+    });
+    assert.equal(forgedNotif.response.status, 403);
+
+    seed(fixture, "insert into photos (id, user_id, title, note, taken_at) values (?, ?, ?, ?, ?)", "outsider-photo", "outsider", "Other", "note", "2026-08-01T00:00:00.000Z");
+    const crossComment = await request(fixture, "owner", "photo_comments", "insert", {
+      photo_id: "outsider-photo",
+      body: "cross family comment",
+    });
+    assert.equal(crossComment.response.status, 403);
+
+    const backupResp = await worker.fetch(new Request("https://worker.test/api/backups", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${fixture.tokens.get("owner")}`, Origin: "https://fixture.local" },
+    }), fixture.env);
+    assert.equal(backupResp.status, 403, "ordinary family owner must not access system-wide backups");
+  } finally {
+    fixture.close();
+  }
+});

@@ -270,10 +270,10 @@ export function createPhotoDetailController({
     resumeDiaryFeedMotion?.();
   }
   
-  function openMobileDiaryImageViewer() {
+  async function openMobileDiaryImageViewer() {
     if (!state.mobileDiaryPhoto) return;
+    const openToken = ++dialogOpenToken;
     state.mobileDiaryImageViewerOpen = true;
-    resetSecretImageZoom();
     if (state.mobileDiaryPage) state.mobileDiaryPage.hidden = true;
     state.activeDialogPhoto = state.mobileDiaryPhoto;
     state.activeSecretDialogItem = null;
@@ -287,9 +287,15 @@ export function createPhotoDetailController({
     if (els.dialogRandomButton) els.dialogRandomButton.hidden = true;
     if (els.dialogSecretReturnButton) els.dialogSecretReturnButton.hidden = true;
     if (els.dialogSecretLinkButton) els.dialogSecretLinkButton.hidden = true;
-    renderDialogMedia();
     ensurePhotoDialogBackdrop().hidden = true;
     els.dialog.setAttribute("open", "");
+    try {
+      await resetSecretImageZoom();
+      if (openToken !== dialogOpenToken || !state.mobileDiaryImageViewerOpen) return;
+      await renderDialogMedia();
+    } catch (error) {
+      console.warn("Failed to render mobile diary image viewer:", error);
+    }
   }
   
   function closeMobileDiaryImageViewer() {

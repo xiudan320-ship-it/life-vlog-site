@@ -9,7 +9,7 @@ function renderSettingsNavigation() {
     <button id="settings-tab-${id}" type="button" data-settings-section="${id}" role="tab" aria-controls="${id}" aria-selected="${String(index === 0)}" tabindex="${index === 0 ? "0" : "-1"}">
       <span class="settings-nav-icon" aria-hidden="true">${renderListIcon(icon)}</span>
       <span class="settings-nav-copy"><strong>${label}</strong><small>进入${label}</small></span>
-      <svg class="icon settings-nav-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+      ${renderListIcon("chevronRight", "settings-nav-chevron")}
     </button>
   `).join("");
 }
@@ -116,7 +116,7 @@ export function renderSettingsSearchResults(root, items, query) {
   results.innerHTML = items.length
     ? items.map((item) => {
       const section = getSettingsSection(item.sectionId);
-      return `<button type="button" class="settings-search-result" data-settings-search-result="${item.id}"><span class="settings-search-result-copy"><strong>${item.label}</strong><small>${section.label} · ${item.description}</small></span><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg></button>`;
+      return `<button type="button" class="settings-search-result" data-settings-search-result="${item.id}"><span class="settings-search-result-copy"><strong>${item.label}</strong><small>${section.label} · ${item.description}</small></span>${renderListIcon("chevronRight")}</button>`;
     }).join("")
     : `<p class="settings-search-empty">没有找到相关设置</p>`;
 }

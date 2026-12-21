@@ -31,8 +31,68 @@ export function createTableApi(deps) {
     safeJson,
     sha256Base64Url,
     isFamilyOwner,
+    isFamilyAdministrator = isFamilyOwner,
     validateDiaryPhotoMedia,
   } = deps;
+
+async function validateForeignKeyScope(env, table, row, user, getFamilyUserIds) {
+  if (!row || typeof row !== "object") return;
+  if (table === "photo_comments" || table === "photo_favorites") {
+    const photoId = String(row.photo_id || "").trim();
+    if (photoId) {
+      const familyIds = await getFamilyUserIds(env, user.id);
+      const placeholders = familyIds.map(() => "?").join(",");
+      const found = await env.DB.prepare(
+        `select id from photos where id=? and user_id in (${placeholders}) limit 1`
+      ).bind(photoId, ...familyIds).first();
+      if (!found) forbidden("无权访问或关联这条日记。");
+    }
+    if (table === "photo_comments" && row.parent_id) {
+      const parentId = String(row.parent_id).trim();
+      const parent = await env.DB.prepare(
+        "select photo_id from photo_comments where id=? limit 1"
+      ).bind(parentId).first();
+      if (!parent || (photoId && String(parent.photo_id) !== photoId)) {
+        forbidden("回复目标留言不存在或不属于当前日记。");
+      }
+    }
+    return;
+  }
+  if (table === "wardrobe_wear_logs" && row.wardrobe_item_id) {
+    const familyIds = await getFamilyUserIds(env, user.id);
+    const placeholders = familyIds.map(() => "?").join(",");
+    const found = await env.DB.prepare(
+      `select id from wardrobe_items where id=? and user_id in (${placeholders}) limit 1`
+    ).bind(String(row.wardrobe_item_id), ...familyIds).first();
+    if (!found) forbidden("无权记录这件衣物的穿搭日志。");
+    return;
+  }
+  if (table === "wardrobe_items" && row.location_id) {
+    const familyIds = await getFamilyUserIds(env, user.id);
+    const placeholders = familyIds.map(() => "?").join(",");
+    const found = await env.DB.prepare(
+      `select id from wardrobe_locations where id=? and user_id in (${placeholders}) limit 1`
+    ).bind(String(row.location_id), ...familyIds).first();
+    if (!found) forbidden("无权使用该收纳位置。");
+    return;
+  }
+  if (table === "secret_items") {
+    if (row.folder_id) {
+      const folder = await env.DB.prepare(
+        "select id from secret_folders where id=? and user_id=? limit 1"
+      ).bind(String(row.folder_id), user.id).first();
+      if (!folder) forbidden("无权使用该秘藏文件夹。");
+    }
+    if (row.linked_photo_id) {
+      const familyIds = await getFamilyUserIds(env, user.id);
+      const placeholders = familyIds.map(() => "?").join(",");
+      const photo = await env.DB.prepare(
+        `select id from photos where id=? and user_id in (${placeholders}) limit 1`
+      ).bind(String(row.linked_photo_id), ...familyIds).first();
+      if (!photo) forbidden("无权关联该日记。");
+    }
+  }
+}
 
 async function handleD1Logout(request, env) {
   const token = getBearerToken(request);
@@ -145,7 +205,7 @@ function validateMoodDiaryRow(row, { requireDate = true, requireMood = true } = 
   return null;
 }
 
-async function handleTableApi(request, env, user, table) {
+async function handleTableApi(request, env, user, table, ctx = null) {
   const dbError = requireDb(request, env);
   if (dbError) return dbError;
   const config = TABLE_CONFIG[table];
@@ -177,6 +237,13 @@ async function handleTableApi(request, env, user, table) {
   }
   const action = String(payload.action || "").toLowerCase();
   const filters = validateFilters(config, payload.filters === undefined ? [] : payload.filters);
+
+  if (table === "trash_items" && (action === "insert" || action === "upsert" || action === "update")) {
+    forbidden("请通过回收站专用接口移动或恢复记录。");
+  }
+  if (table === "notifications" && (action === "insert" || action === "upsert" || action === "delete")) {
+    forbidden("通知仅支持由系统生成并标记已读。");
+  }
 
   if (action === "insert" || action === "upsert") {
     if (!Object.prototype.hasOwnProperty.call(payload, "values")) badRequest("写入记录不能为空。");
@@ -213,6 +280,7 @@ async function handleTableApi(request, env, user, table) {
         const mediaError = validateDiaryPhotoMedia(entry.effective.note);
         if (mediaError) return jsonResponse(request, env, { error: mediaError }, 400);
       }
+      await validateForeignKeyScope(env, table, entry.effective, user, getFamilyUserIds);
     }
 
     const statements = entries.map((entry) => {
@@ -238,7 +306,13 @@ async function handleTableApi(request, env, user, table) {
           )
         )
         .map(({ row }) => row);
-      if (activityRows.length) await createActivityNotifications(env, table, activityRows, user.id);
+      if (activityRows.length) {
+        try {
+          await createActivityNotifications(env, table, activityRows, user.id, ctx);
+        } catch (error) {
+          console.warn("Activity notification failed", { table, error: String(error?.message || error) });
+        }
+      }
     }
     return jsonResponse(request, env, {
       data: canonicalRows.map((row) => denormalizeRow(table, row)),
@@ -256,7 +330,11 @@ async function handleTableApi(request, env, user, table) {
       table === "photos" &&
       rawUpdates.is_pinned === false &&
       Object.keys(rawUpdates).length === 1 &&
-      (await isFamilyOwner(env, user.id));
+      (await isFamilyAdministrator(env, user));
+    if (table === "notifications") {
+      const invalidKeys = Object.keys(rawUpdates).filter((key) => key !== "is_read");
+      if (invalidKeys.length) forbidden("通知仅允许更新已读状态。");
+    }
     const updates = sanitizeRowForTable(table, rawUpdates, user);
     if (table === "mood_diaries") {
       if (Object.prototype.hasOwnProperty.call(rawUpdates, "diary_date")) {
@@ -269,6 +347,7 @@ async function handleTableApi(request, env, user, table) {
       const mediaError = validateDiaryPhotoMedia(updates.note);
       if (mediaError) return jsonResponse(request, env, { error: mediaError }, 400);
     }
+    await validateForeignKeyScope(env, table, updates, user, getFamilyUserIds);
     delete updates.id;
     delete updates.created_at;
     if (config.ownerColumn) delete updates[config.ownerColumn];
@@ -287,7 +366,7 @@ async function handleTableApi(request, env, user, table) {
       .all();
     const targetRows = before.results || [];
     if (!targetRows.length) {
-      if (!hasEmptyInFilter(filters) && await findRowsOutsideWriteScope(env, table, config, filters)) forbidden();
+      if (!hasEmptyInFilter(filters) && await findRowsOutsideWriteScope(env, table, config, filters, user, getFamilyUserIds)) forbidden();
       return jsonResponse(request, env, { data: [], count: 0 });
     }
     if (table === "user_profiles") {
@@ -334,7 +413,7 @@ async function handleTableApi(request, env, user, table) {
       .all();
     const targetRows = rows.results || [];
     if (!targetRows.length) {
-      if (!hasEmptyInFilter(filters) && await findRowsOutsideWriteScope(env, table, config, filters)) forbidden();
+      if (!hasEmptyInFilter(filters) && await findRowsOutsideWriteScope(env, table, config, filters, user, getFamilyUserIds)) forbidden();
       return jsonResponse(request, env, { data: [], count: 0 });
     }
     const result = await env.DB.prepare(`delete from ${table} where ${clauses.join(" and ")}`)

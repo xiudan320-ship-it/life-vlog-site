@@ -11,6 +11,9 @@ export function sortWeekendPlans(plans = []) {
 
 function formatWeekendDate(value) {
   const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return { month: "待定", day: "--", weekday: "" };
+  }
   return {
     month: new Intl.DateTimeFormat("zh-CN", { month: "short" }).format(date),
     day: new Intl.DateTimeFormat("zh-CN", { day: "2-digit" }).format(date),

@@ -68,22 +68,28 @@ export function createDiaryFeedController({
   } = constants;
   let pendingGalleryViewportAnchor = null;
   let commentPreviewRevision = 0;
+  let photosLoadGeneration = 0;
+  let photosLoadUserId = null;
 
-  async function loadPhotosInternal() {
+  async function loadPhotosInternal(requestGeneration, requestUserId) {
     if (!state.cloudDb) {
       state.photoFeedStatus = "ready";
       state.photos = demoPhotos;
       renderGallery();
       return;
     }
-  
+
     const { data, error } = await diaryRepository.list({
-      includePrivate: Boolean(state.session),
+      includePrivate: Boolean(requestUserId),
     });
-  
+    const currentUserId = state.session?.user?.id || "";
+    if (requestGeneration !== photosLoadGeneration || currentUserId !== requestUserId) {
+      return false;
+    }
+
     if (error) {
       if (!navigator.onLine || /failed to fetch|network/i.test(error.message || "")) {
-        renderCachedPhotoFeed(state.session?.user?.id || "public");
+        renderCachedPhotoFeed(currentUserId || "public");
         state.photoFeedStatus = "cached";
         setGlobalStatus("当前离线，正在显示本机缓存。");
       } else {
@@ -106,13 +112,16 @@ export function createDiaryFeedController({
           photoFavorites.synchronize(),
           loadPhotoCommentPreviews(),
         ]);
+        if (requestGeneration !== photosLoadGeneration || (state.session?.user?.id || "") !== requestUserId) {
+          return false;
+        }
       } else {
         state.photoCommentPreviewMap = new Map();
       }
-      savePhotoFeedCache(state.session?.user?.id || "public");
+      savePhotoFeedCache(currentUserId || "public");
     }
     updateDiarySearchSuggestions();
-  
+
     state.visiblePhotoCount = Math.min(
       Math.max(pageSize, state.visiblePhotoCount || pageSize),
       Math.max(pageSize, state.photos.length)
@@ -122,16 +131,23 @@ export function createDiaryFeedController({
     if (state.cloudSyncAvailable) updateCloudSyncStatus();
     return !error;
   }
-  
+
   async function loadPhotos() {
-    if (state.photosLoadPromise) return state.photosLoadPromise;
+    const requestUserId = state.session?.user?.id || "";
+    if (state.photosLoadPromise && photosLoadUserId === requestUserId) return state.photosLoadPromise;
+    const requestGeneration = ++photosLoadGeneration;
+    photosLoadUserId = requestUserId;
     state.photoFeedStatus = "loading";
     els.gallery?.setAttribute("aria-busy", "true");
-    state.photosLoadPromise = loadPhotosInternal().finally(() => {
-      state.photosLoadPromise = null;
-      els.gallery?.removeAttribute("aria-busy");
+    const promise = loadPhotosInternal(requestGeneration, requestUserId).finally(() => {
+      if (state.photosLoadPromise === promise) {
+        state.photosLoadPromise = null;
+        photosLoadUserId = null;
+        els.gallery?.removeAttribute("aria-busy");
+      }
     });
-    return state.photosLoadPromise;
+    state.photosLoadPromise = promise;
+    return promise;
   }
   
   async function loadPhotoCommentPreviews() {
@@ -571,8 +587,14 @@ export function createDiaryFeedController({
       layout: document.body.dataset.mobileFeedLayout || "",
       mobileViewport: isMobileViewport(),
       visible: state.visiblePhotoCount,
+      signedIn: Boolean(state.session),
+      currentUserId: state.session?.user?.id || "",
+      admin: Boolean(isAdminAccount?.()),
+      sourceStatus: state.photoFeedStatus,
+      favoriteStatus: photoFavorites.status,
+      hasCachedData: Boolean(state.photos.length || state.showingCachedFeed),
       favorites: photoFavorites.sortedIds(),
-       photos: visible.map((photo) => [photo.id, photo.updated_at, photo.category, photo.is_featured, photo.is_pinned, getPhotoImages(photo).length]),
+      photos: visible.map((photo) => [photo.id, photo.updated_at, photo.category, photo.is_featured, photo.is_pinned, getPhotoImages(photo).length]),
       comments: visible.map((photo) => (state.photoCommentPreviewMap.get(photo.id) || []).map((comment) => [comment.id, comment.updated_at, comment.body])),
     });
     if (nextSignature === state.galleryRenderSignature && els.gallery.childElementCount) {

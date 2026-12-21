@@ -268,6 +268,10 @@ export function createCloudflareBackend({
     }
     const backup = await readSessionBackup();
     if (!backup) return null;
+    const backupExpiry = new Date(backup.expires_at || "").getTime();
+    if (Number.isFinite(backupExpiry) && backupExpiry <= Date.now()) {
+      backup.offline_only = true;
+    }
     storage?.setItem(authKey, JSON.stringify(backup));
     return backup;
   }
@@ -368,11 +372,17 @@ export function createCloudflareBackend({
       throw error;
     }
     const expiresAt = new Date(activeSession?.expires_at || "").getTime();
+    const isPublicEndpoint =
+      path === "/health" ||
+      path === "/api/d1/status" ||
+      path === "/api/invite/verify" ||
+      path === "/api/auth/login" ||
+      path === "/api/auth/register" ||
+      (path.startsWith("/api/table/photos") && path.includes("is_public"));
     const shouldRefreshStoredSession =
       refreshSession &&
       activeSession?.access_token &&
-      path !== "/api/auth/login" &&
-      path !== "/api/auth/register" &&
+      !isPublicEndpoint &&
       (activeSession.offline_only ||
         !Number.isFinite(expiresAt) ||
         expiresAt <= Date.now() + SESSION_REFRESH_WINDOW_MS);
@@ -458,10 +468,14 @@ export function createCloudflareBackend({
       } catch (error) {
         throw asError(error);
       }
+      const capturedGeneration = sessionGeneration;
       try {
         backup = await backupPromise;
       } catch (error) {
         backup = { persisted: false, error: asError(error) };
+      }
+      if (!isCurrentSession(nextSession, capturedGeneration)) {
+        return { data: { session: null }, error: null, backup };
       }
       try { notify("SIGNED_IN", nextSession); } catch {}
       try {
@@ -486,9 +500,9 @@ export function createCloudflareBackend({
             },
           };
         },
-        async signInWithPassword({ email, password }) {
+        async signInWithPassword({ username: rawUsername, email, password }) {
           try {
-            const username = String(email || "").split("@")[0];
+            const username = String(rawUsername || String(email || "").split("@")[0]).trim();
             const data = await request("/api/auth/login", {
               method: "POST",
               body: JSON.stringify({ username, password }),

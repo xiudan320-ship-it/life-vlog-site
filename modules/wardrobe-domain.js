@@ -96,7 +96,7 @@ export function dateLabel(value) {
 }
 
 export function commaList(value) {
-  return [...new Set(String(value || "").split(/[,，]/).map((item) => item.trim()).filter(Boolean))];
+  return [...new Set(String(value || "").split(/[,，、]/).map((item) => item.trim()).filter(Boolean))];
 }
 
 export function filterItems(items, {

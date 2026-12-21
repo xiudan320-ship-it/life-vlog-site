@@ -63,7 +63,7 @@ registerRoute(
     for (const cacheName of OFFLINE_MEDIA_CACHES) {
       const cache = await caches.open(cacheName);
       const cached = await cache.match(request.url, { ignoreVary: true });
-      if (cached) return cached;
+      if (cached && (request.mode !== "cors" || cached.type !== "opaque")) return cached;
     }
     return fetch(request);
   },

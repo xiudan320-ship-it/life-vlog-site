@@ -232,7 +232,7 @@ export const TABLE_CONFIG = {
     writeScope: "own",
     ownerColumn: "user_id",
     jsonColumns: ["images"],
-    booleanColumns: ["is_pinned", "photo_sort_descending"],
+    booleanColumns: ["is_pinned"],
   },
   trash_items: {
     columns: ["id", "user_id", "item_type", "item_id", "label", "payload", "deleted_at", "expires_at"],

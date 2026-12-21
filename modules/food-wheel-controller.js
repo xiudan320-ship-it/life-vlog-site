@@ -154,14 +154,24 @@ export function createFoodWheelController({
     elements.foodWheelDialog.showModal();
   }
 
-  function close() {
+  function resetSpinState() {
     if (spinTimer) {
       window.clearTimeout(spinTimer);
       spinTimer = 0;
-      spinning = false;
-      elements.spinFoodWheel.disabled = false;
-      elements.spinFoodWheel.textContent = "开始转";
     }
+    if (spinning) {
+      spinning = false;
+      if (elements.spinFoodWheel) {
+        elements.spinFoodWheel.disabled = false;
+        elements.spinFoodWheel.textContent = "开始转";
+      }
+    }
+  }
+
+  elements.foodWheelDialog?.addEventListener("close", resetSpinState);
+
+  function close() {
+    resetSpinState();
     if (elements.foodWheelDialog.open) elements.foodWheelDialog.close();
   }
 

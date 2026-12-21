@@ -4,6 +4,8 @@ const ICON_PATHS = {
   back: '<path d="m15 5-7 7 7 7"/><path d="M8 12h13"/>',
   calendar: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M7 2v4M17 2v4M3 9h18M8 13h3M8 17h5"/>',
   check: '<path d="m7 12.5 3.2 3.2L17.5 8.5"/>',
+  chevronLeft: '<path d="m15 6-6 6 6 6"/>',
+  chevronRight: '<path d="m9 6 6 6-6 6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/>',
   edit: '<path d="m4 16.5-.8 3.3 3.3-.8L18 7.5 15.5 5 4 16.5Z"/><path d="m13.5 7 3.5 3.5"/>',

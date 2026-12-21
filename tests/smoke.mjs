@@ -931,13 +931,13 @@ assert.match(
     folders: [{ id: "all", name: "全部相册", count: 2, virtual: true, isAll: true }],
     activeFolderId: "all",
   }),
-  /is-all[\s\S]*全部相册[\s\S]*2 个相册/
+  /is-all[\s\S]*全部相册[\s\S]*secret-folder-count">2/
 );
 assert.match(
   secretGalleryView.buildSecretFavoritesMarkup([
     { item: { id: "a1", title: "旅行" }, image: { image_url: "photo.jpg", tags: ["夜景"] } },
   ]),
-  /FAVORITES[\s\S]*旅行 · 夜景/
+  /已收藏[\s\S]*1 张照片[\s\S]*旅行/
 );
 assert.match(
   secretGalleryView.buildSecretCollectionMarkup({
@@ -945,7 +945,7 @@ assert.match(
     activeFolder: { id: "f1" },
     visible: [{ id: "a1", title: "东京", images: [{ image_url: "photo.jpg" }] }],
   }),
-  /旅行[\s\S]*1 个相册，1 张图片[\s\S]*data-secret-folder-rename[\s\S]*东京/
+  /旅行[\s\S]*1 个相册 · 1 张图片[\s\S]*data-secret-folder-rename[\s\S]*东京/
 );
 const pinnedAlbumMarkup = secretGalleryView.buildSecretCollectionMarkup({
   visible: [{
@@ -957,7 +957,7 @@ const pinnedAlbumMarkup = secretGalleryView.buildSecretCollectionMarkup({
   }],
 });
 assert.equal((pinnedAlbumMarkup.match(/<img\b/g) || []).length, 1);
-assert.match(pinnedAlbumMarkup, /data-secret-album-more="pinned-album"[\s\S]*secret-card-pinned">已置顶/);
+assert.match(pinnedAlbumMarkup, /data-secret-album-more="pinned-album"[\s\S]*secret-card-pinned">置顶/);
 assert.match(
   secretGalleryView.buildSecretAlbumMarkup({
     item: { id: "a1", title: "东京" },

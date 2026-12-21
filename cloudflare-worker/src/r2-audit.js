@@ -64,7 +64,7 @@ export function collectKeysFromValue(value, publicBaseUrl, keys) {
 
   // Decode embedded metadata comments (<!--life-vlog-...:<encoded-json>-->) individually
   // so an ordinary '%' in user prose never breaks decoding of embedded media payloads.
-  for (const match of raw.matchAll(/<!--life-vlog-[a-z-]+:([^-]+)-->/g)) {
+  for (const match of raw.matchAll(/<!--life-vlog-[a-z-]+:([\s\S]*?)-->/g)) {
     const decoded = decodeSafe(match[1]);
     if (decoded && decoded !== match[1]) {
       scanTextForKeys(decoded, publicBaseUrl, keys);
@@ -80,7 +80,7 @@ export function collectKeysFromValue(value, publicBaseUrl, keys) {
   }
 }
 
-async function collectReferencedKeys(env) {
+export async function collectReferencedKeys(env) {
   const keys = new Set();
   const configuredPublicUrl = String(env.PUBLIC_R2_URL || "").replace(/\/+$/, "");
   const publicBaseUrl = configuredPublicUrl ? `${configuredPublicUrl}/` : "";

@@ -426,7 +426,8 @@ test("wish deletion never uses the removed client fallback after an RPC failure"
 });
 
 function makeComposerFixture({ storage, confirmAction = async () => true } = {}) {
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const fields = {
     titleInput: makeElement(),
     noteInput: makeElement(),

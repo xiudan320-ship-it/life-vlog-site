@@ -752,28 +752,6 @@ export function createSecretController({
     refreshSecretViewerToolbar();
   }
   
-  function toggleDiaryImageFullscreen({ bypassSuppression = false } = {}) {
-    if (!state.activeDialogPhoto || isMobileViewport() || !els.dialog?.open) return;
-    if (!bypassSuppression && Date.now() < state.suppressDialogImageClickUntil) return;
-    if (state.secretImageZoom.scale > 1.01) {
-      resetSecretImageZoom();
-      return;
-    }
-    const opening = !els.dialog.classList.contains("diary-image-fullscreen");
-    els.dialog.classList.toggle("diary-image-fullscreen", opening);
-    els.dialog.scrollTop = 0;
-    if (opening) {
-      requestAnimationFrame(() => {
-        fitSecretViewerImage();
-        resetSecretImageZoom();
-      });
-    } else {
-      els.dialogImage.style.removeProperty("width");
-      els.dialogImage.style.removeProperty("height");
-      requestAnimationFrame(() => fitSecretViewerImage());
-    }
-    refreshDiaryViewerToolbar();
-  }
   
   function openSecretLinkedDiary() {
     const item = state.activeSecretDialogItem;
@@ -839,7 +817,6 @@ export function createSecretController({
     saveSecretItem,
     setSecretExpanded,
     setSelectedSecretCover,
-    toggleDiaryImageFullscreen,
     toggleDialogImageFullscreen,
     toggleSecretAlbumPin,
     updateSecretDialogImage,

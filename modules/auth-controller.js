@@ -57,7 +57,7 @@ export function createAuthController({
     }
     setHint("正在登录...");
     try {
-      const result = await database.auth.signInWithPassword({ email, password });
+      const result = await database.auth.signInWithPassword({ username, email, password });
       setHint(getSessionResultHint(result, "登录成功"));
     } catch (error) {
       setHint(`登录失败：${error.message || "网络或配置错误"}`);

@@ -150,6 +150,7 @@ export function createMediaControllerAssembly({ elements, state, dependencies, h
     "beginDialogBackSwipe",
     "finishDialogBackSwipe",
     "cancelDialogBackSwipe",
+    "toggleDiaryImageFullscreen",
   ];
   const syncViewerMethods = new Set([
     "isSecretImageDialogOpen",

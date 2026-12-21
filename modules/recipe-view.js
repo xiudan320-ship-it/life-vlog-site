@@ -2,10 +2,12 @@ import { escapeHtml } from "./ui-formatters.js";
 import { captureListFocus, pulseListItem, restoreListFocus } from "./list-render-feedback.js";
 
 export function formatRecipeDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "日期未知";
   return new Intl.DateTimeFormat("zh-CN", {
     month: "short",
     day: "numeric",
-  }).format(new Date(value));
+  }).format(date);
 }
 
 export function renderRecipeCover(recipe) {
@@ -17,7 +19,7 @@ export function renderRecipeCover(recipe) {
       </div>
     `;
   }
-  return `<div class="recipe-cover placeholder"><span>${escapeHtml(recipe.name.slice(0, 1))}</span></div>`;
+  return `<div class="recipe-cover placeholder"><span>${escapeHtml(String(recipe.name || "菜").slice(0, 1))}</span></div>`;
 }
 
 export function renderSeasonings(seasonings = []) {

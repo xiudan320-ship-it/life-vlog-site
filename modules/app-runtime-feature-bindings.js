@@ -38,6 +38,7 @@ export function createFeatureRuntimeBindings(featureRuntime) {
       loadCacheCapacityMb: offlineCacheActions.loadCacheCapacityMb,
       loadMediaCachePolicy: offlineCacheActions.loadMediaCachePolicy,
       refreshCacheInfo: offlineCacheActions.refreshCacheInfo,
+      renderCachedPhotoFeed: offlineCacheActions.renderCachedPhotoFeed,
       savePhotoFeedCache: offlineCacheActions.savePhotoFeedCache,
     }),
     foodWheel: Object.freeze({

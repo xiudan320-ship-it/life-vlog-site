@@ -302,6 +302,21 @@ export function createLibraryController({
     }, AUTOSAVE_DELAY_MS);
   }
 
+  let inFlightSavePromise = null;
+
+  async function flushDraftSave() {
+    cancelAutosaveTimer();
+    if (inFlightSavePromise) {
+      await inFlightSavePromise.catch(() => {});
+    }
+    if (draft && (isDirty || (!draft.id && (draft.title.trim() || draft.content.trim())))) {
+      await saveDraftToCloud({ silent: true });
+    }
+    if (inFlightSavePromise) {
+      await inFlightSavePromise.catch(() => {});
+    }
+  }
+
   async function saveDraftToCloud({ silent = false } = {}) {
     if (!draft || !state.session?.user?.id) return false;
     const rawTitle = String(draft.title || "").trim();
@@ -310,7 +325,7 @@ export function createLibraryController({
 
     if (isSaving) {
       saveQueued = true;
-      return false;
+      return inFlightSavePromise ? inFlightSavePromise.then(() => saveDraftToCloud({ silent })) : false;
     }
 
     cancelAutosaveTimer();
@@ -339,6 +354,7 @@ export function createLibraryController({
     };
 
     const savingUserId = state.session?.user?.id || "";
+    const run = (async () => {
     try {
       const { error } = await libraryRepository.saveDocument(record);
       if (error) throw error;
@@ -369,11 +385,15 @@ export function createLibraryController({
       isSaving = false;
       const nextSaveBtn = els.libraryMain?.querySelector("#librarySaveNowButton");
       if (nextSaveBtn) nextSaveBtn.disabled = false;
-      if (saveQueued) {
+      if (inFlightSavePromise === run) inFlightSavePromise = null;
+      if (saveQueued && draft) {
         saveQueued = false;
         void saveDraftToCloud({ silent: true });
       }
     }
+    })();
+    inFlightSavePromise = run;
+    return run;
   }
 
   function computeTextareaOffsetTop(textarea, charOffset) {
@@ -672,9 +692,7 @@ export function createLibraryController({
   }
 
   async function finishEditingToRead() {
-    if (draft && (isDirty || (!draft.id && (draft.title.trim() || draft.content.trim())))) {
-      await saveDraftToCloud({ silent: true });
-    }
+    await flushDraftSave();
     cancelAutosaveTimer();
     mode = "read";
     draft = null;
@@ -713,7 +731,7 @@ export function createLibraryController({
       ? await confirmAction({
           title: "删除这部小说？",
           message: `确定永久删除「${activeDoc.title || "未命名小说"}」及文中上传的插图吗？此操作不可撤销。`,
-          confirmText: "删除",
+          confirmLabel: "删除",
           danger: true,
         })
       : globalThis.confirm?.(`确定删除「${activeDoc.title || "未命名小说"}」吗？`);
@@ -947,7 +965,25 @@ export function createLibraryController({
       }
       const card = event.target.closest("[data-library-doc-id]");
       if (!card) return;
-      activeId = card.dataset.libraryDocId || "";
+      const nextDocId = card.dataset.libraryDocId || "";
+      if (mode === "edit" && draft) {
+        void flushDraftSave().then(() => {
+          draft = null;
+          isDirty = false;
+          activeId = nextDocId;
+          activeChapterIndex = -1;
+          progressPercent = 0;
+          mobileChromeOpen = false;
+          tocSheetOpen = false;
+          mode = "read";
+          mobileView = "detail";
+          setStatus("");
+          renderShelf();
+          renderMainPane();
+        });
+        return;
+      }
+      activeId = nextDocId;
       activeChapterIndex = -1;
       progressPercent = 0;
       mobileChromeOpen = false;
@@ -1139,5 +1175,6 @@ export function createLibraryController({
   return {
     loadLibrary: loadDocuments,
     openLibrary,
+    resetForUser,
   };
 }

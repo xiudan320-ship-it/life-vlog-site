@@ -156,24 +156,32 @@ export function createOfflineCacheController({
     const tasks = [];
     if (type === "all" || type === "diary") {
       const diaryItemLimit = explicit ? Number.POSITIVE_INFINITY : limits.autoDiaryItems;
-      tasks.push(
-        mediaCacheService.fillWithinCapacity(
-          cacheNames.diary,
-          collectDiaryUrls(diaryItemLimit),
-          loadCapacityMb("diary", userId) * 1024 * 1024,
-          explicit ? Number.POSITIVE_INFINITY : 12
-        )
-      );
+      const diaryUrls = collectDiaryUrls(diaryItemLimit);
+      if (explicit || diaryUrls.length) {
+        tasks.push(
+          mediaCacheService.fillWithinCapacity(
+            cacheNames.diary,
+            diaryUrls,
+            loadCapacityMb("diary", userId) * 1024 * 1024,
+            explicit ? Number.POSITIVE_INFINITY : 12,
+            { pruneUnlisted: explicit }
+          )
+        );
+      }
     }
     if (type === "all" || type === "secret") {
-      tasks.push(
-        mediaCacheService.fillWithinCapacity(
-          cacheNames.secret,
-          collectSecretUrls(),
-          loadCapacityMb("secret", userId) * 1024 * 1024,
-          explicit ? Number.POSITIVE_INFINITY : 4
-        )
-      );
+      const secretUrls = collectSecretUrls();
+      if (explicit || secretUrls.length) {
+        tasks.push(
+          mediaCacheService.fillWithinCapacity(
+            cacheNames.secret,
+            secretUrls,
+            loadCapacityMb("secret", userId) * 1024 * 1024,
+            explicit ? Number.POSITIVE_INFINITY : 4,
+            { pruneUnlisted: explicit }
+          )
+        );
+      }
     }
     const results = await Promise.all(tasks);
     await caches.delete(cacheNames.legacy);
@@ -297,8 +305,6 @@ export function createOfflineCacheController({
     }
     if (elements.settingsCacheStatus) {
       elements.settingsCacheStatus.textContent = `日记 ${formatFileSize(stats.diaryBytes)} · 秘藏 ${formatFileSize(stats.secretBytes)} · 应用外壳 ${formatFileSize(stats.appShellBytes)} · 文字索引 ${formatFileSize(stats.localBytes)}`;
-      const clearHelp = elements.settingsCacheStatus.nextElementSibling;
-      if (clearHelp) clearHelp.textContent = "清除以上离线内容，账号和个人设置仍保留";
     }
   }
 

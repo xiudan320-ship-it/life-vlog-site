@@ -307,6 +307,9 @@ export function createAppRouteRuntime({
         },
         windowTarget: documentTarget.defaultView,
       });
+    }).catch((error) => {
+      moodEntryOverlayPromise = null;
+      throw error;
     });
     return moodEntryOverlayPromise;
   };
@@ -692,6 +695,11 @@ export function createAppRouteRuntime({
     getThanksColorCloudAvailable: () => state.thanksColorCloudAvailable, setThanksColorCloudAvailable: (value) => { state.thanksColorCloudAvailable = value; },
     getGratitudeNotes: () => state.gratitudeNotes, setGratitudeNotes: (value) => { state.gratitudeNotes = value; },
     getSecretItems: () => state.secretItems, setSecretItems: (value) => { state.secretItems = value; },
+    getPhotos: () => state.photos, setPhotos: (value) => { state.photos = value; },
+    getPendingNewPhotos: () => state.pendingNewPhotos, setPendingNewPhotos: (value) => { state.pendingNewPhotos = value; },
+    getPhotoCommentPreviewMap: () => state.photoCommentPreviewMap, setPhotoCommentPreviewMap: (value) => { state.photoCommentPreviewMap = value; },
+    getGalleryRenderSignature: () => state.galleryRenderSignature, setGalleryRenderSignature: (value) => { state.galleryRenderSignature = value; },
+    getFamilyLevelProfiles: () => state.familyLevelProfiles, setFamilyLevelProfiles: (value) => { state.familyLevelProfiles = value; },
     getSecretFolders: () => state.secretFolders, setSecretFolders: (value) => { state.secretFolders = value; },
     getSecretDefaultFolderId: () => state.secretDefaultFolderId, setSecretDefaultFolderId: (value) => { state.secretDefaultFolderId = value; },
     getSecretAlbumContextMenu: () => state.secretAlbumContextMenu, setSecretAlbumContextMenu: (value) => { state.secretAlbumContextMenu = value; },
@@ -707,7 +715,6 @@ export function createAppRouteRuntime({
   });
   const {
     auth: authController,
-    wardrobe: wardrobeController,
     secretPin: secretPinController,
   } = controllers;
   const appLifecycleController = core.appLifecycleController;
@@ -762,6 +769,8 @@ export function createAppRouteRuntime({
       renderAccountAvatar: core.renderAccountAvatar,
       renderAnniversaries,
       renderCachedPhotoFeed,
+      renderGallery: core.renderGallery,
+      resetLibrary: () => core.resetLibrary?.(),
       renderExperience: core.renderExperience,
       renderFoodWheel,
       renderGratitudeNotes,

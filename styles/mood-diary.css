@@ -1146,13 +1146,15 @@ body:has(.mood-overlay:not([hidden])) {
 }
 
 .mood-overlay {
+  --mood-page-bg: var(--bg, #f6f4ef);
+  --mood-accent-soft: color-mix(in srgb, var(--coral, #e9826c) 14%, var(--surface, #fffdf9));
   --mood-surface: var(--surface, #fffdf9);
   --mood-ink: var(--ink, #17201b);
   --mood-muted: var(--muted, #69756d);
   --mood-line: var(--line, rgba(23, 32, 27, 0.14));
   --mood-accent: var(--coral, #e9826c);
   position: fixed;
-  z-index: 200;
+  z-index: 950;
   inset: 0;
   display: grid;
   overflow: hidden;
@@ -1469,7 +1471,8 @@ body:has(.mood-overlay:not([hidden])) {
   font-size: 0.84rem;
 }
 
-body.theme-dark .mood-diary-page {
+body.theme-dark .mood-diary-page,
+body.theme-dark .mood-overlay {
   --mood-page-bg: var(--bg, #141916);
   --mood-surface: var(--surface, #1d2520);
   --mood-ink: var(--ink, #f0f4ef);
